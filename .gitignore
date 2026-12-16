@@ -1,0 +1,9 @@
+.DS_Store
+.build/
+build/
+windows/node_modules/
+windows/dist/
+*.app/
+*.exe
+state.json
+*.migrating-*

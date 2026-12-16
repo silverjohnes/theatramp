@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Настройки</title>
+  <link rel="stylesheet" href="window.css">
+</head>
+<body>
+  <div class="settings-app">
+    <div class="settings-tabs">
+      <button class="settings-tab active" id="tab-hotkeys" data-tab="hotkeys">
+        <span id="tab-hotkeys-icon"></span><span>Горячие клавиши</span>
+      </button>
+      <button class="settings-tab" id="tab-about" data-tab="about">
+        <span id="tab-about-icon"></span><span>О программе</span>
+      </button>
+    </div>
+
+    <div class="settings-pane" id="pane-hotkeys">
+      <div class="hotkeys-scroll" id="hotkeys-scroll"></div>
+      <div class="divider"></div>
+      <div class="hotkeys-footer">
+        <div class="hotkeys-footer-note">Комбинации работают, пока окно «Театральный проигрыватель» активно. Нажмите на поле и введите сочетание; Esc — отмена.</div>
+        <button class="btn" id="btn-reset-hotkeys">Сбросить по умолчанию</button>
+      </div>
+    </div>
+
+    <div class="settings-pane about-pane hidden" id="pane-about">
+      <div class="about-icon" id="about-icon"></div>
+      <div class="about-title">Театральный проигрыватель</div>
+      <div class="about-subtitle">Офлайн-плеер для Windows и macOS</div>
+      <div class="about-bullets" id="about-bullets"></div>
+      <div class="about-version" id="about-version"></div>
+    </div>
+  </div>
+
+  <script type="module" src="settings.js"></script>
+</body>
+</html>

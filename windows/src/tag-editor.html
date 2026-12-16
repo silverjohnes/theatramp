@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Редактор тегов — Театральный проигрыватель</title>
+  <link rel="stylesheet" href="window.css">
+</head>
+<body>
+  <div class="tag-app">
+    <div class="tag-header">
+      <span class="tag-header-icon" id="tag-header-icon"></span>
+      <div class="tag-header-info">
+        <div class="tag-file-name" id="tag-file-name"></div>
+        <div class="tag-subtitle">Теги файла</div>
+      </div>
+      <div class="format-badge" id="tag-format"></div>
+    </div>
+    <div class="divider"></div>
+
+    <div class="tag-body">
+      <div class="tag-warning hidden" id="tag-warning">
+        <span id="tag-warning-icon"></span>
+        <span id="tag-warning-text"></span>
+      </div>
+
+      <div class="tag-row">
+        <label class="tag-label" for="tag-title">Название</label>
+        <input class="tag-input" id="tag-title" type="text" placeholder="Название трека" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="tag-row">
+        <label class="tag-label" for="tag-artist">Исполнитель</label>
+        <input class="tag-input" id="tag-artist" type="text" placeholder="Исполнитель" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="tag-row">
+        <label class="tag-label" for="tag-album">Альбом</label>
+        <input class="tag-input" id="tag-album" type="text" placeholder="Альбом" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="tag-row">
+        <label class="tag-label" for="tag-genre">Жанр</label>
+        <input class="tag-input" id="tag-genre" type="text" placeholder="Жанр" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="tag-row">
+        <div class="tag-row-fields">
+          <label class="tag-label" for="tag-year">Год</label>
+          <input class="tag-input half" id="tag-year" type="text" placeholder="2020" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="tag-row-fields">
+          <label class="tag-label" for="tag-track-number">Номер трека</label>
+          <input class="tag-input half" id="tag-track-number" type="text" placeholder="1/12" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+      <div class="tag-row top">
+        <label class="tag-label" for="tag-comment">Комментарий</label>
+        <textarea class="tag-textarea" id="tag-comment" spellcheck="false" aria-label="Комментарий"></textarea>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="tag-footer">
+      <div class="tag-footer-note">Esc — отмена · Enter — сохранить</div>
+      <button class="btn" id="tag-cancel">Отмена</button>
+      <button class="btn primary" id="tag-save">Сохранить</button>
+    </div>
+  </div>
+
+  <script type="module" src="tag-editor.js"></script>
+</body>
+</html>

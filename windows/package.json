@@ -1,0 +1,61 @@
+{
+  "name": "theatramp",
+  "version": "0.1.85",
+  "description": "Театральный проигрыватель — офлайн-аудиоплеер",
+  "main": "main.js",
+  "author": "theatramp",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64",
+    "test": "node tests/logic.test.js"
+  },
+  "dependencies": {
+    "music-metadata": "^13.5.1"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "png-to-ico": "^3.0.1"
+  },
+  "build": {
+    "appId": "com.theatramp.player",
+    "productName": "theatramp",
+    "copyright": "Театральный проигрыватель — офлайн-плеер",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "legacy-migration.js",
+      "preload.js",
+      "src/**/*",
+      "resources/icon.ico",
+      "resources/icon.png",
+      "package.json",
+      "!tests/**"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/sysvolume.ps1",
+        "to": "sysvolume.ps1"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "resources/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
+      "artifactName": "theatramp-${version}-win-x64.${ext}"
+    },
+    "portable": {
+      "artifactName": "theatramp-${version}-win-x64.${ext}"
+    }
+  }
+}

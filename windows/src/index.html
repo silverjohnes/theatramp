@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Театральный проигрыватель</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <div id="main-split">
+      <aside id="left">
+        <div class="left-header">
+          <div class="left-title">Театральный проигрыватель</div>
+          <button id="btn-add-playlist" class="icon-btn" title="Новый плейлист (Ctrl+N)"></button>
+          <button id="btn-settings" class="icon-btn" title="Настройки"></button>
+        </div>
+
+        <div id="playlist-list" class="playlist-list"></div>
+
+        <div class="divider"></div>
+
+        <div class="name-section">
+          <input id="playlist-name" class="playlist-name-input" type="text"
+                 placeholder="Название плейлиста" spellcheck="false" autocomplete="off"
+                 title="Название плейлиста (Ctrl+R — переименовать)">
+          <div id="playlist-meta" class="playlist-meta"></div>
+        </div>
+
+        <div id="current-track-info" class="current-track-info"></div>
+
+        <div class="left-spacer"></div>
+
+        <div class="transport" id="transport">
+          <button id="btn-prev" class="transport-btn" title="Предыдущий (Ctrl+←)"></button>
+          <button id="btn-play" class="play-btn" title="Пауза / продолжить (Space)"></button>
+          <button id="btn-stop" class="transport-btn transport-stop" title="Остановить трек (S)"></button>
+          <button id="btn-next" class="transport-btn" title="Следующий (Ctrl+→)"></button>
+        </div>
+
+        <div class="player-options" id="player-options">
+          <label class="player-option" title="Останавливать воспроизведение после каждого трека">
+            <input type="checkbox" id="stop-after-current-checkbox" aria-label="Останов. после текущ">
+            <span>Останов. после текущ</span>
+          </label>
+          <span class="spacer"></span>
+          <label class="player-option" title="Выделять следующий трек после начала воспроизведения предыдущего">
+            <input type="checkbox" id="select-next-on-play-checkbox" aria-label="Выделять след">
+            <span>Выделять след</span>
+          </label>
+        </div>
+
+        <div class="volume-section">
+          <div class="volume-header">
+            <span class="volume-header-icon" id="volume-header-icon"></span>
+            <span class="volume-header-title">Громкость</span>
+            <span class="spacer"></span>
+            <span id="mute-badge" class="mute-badge">Без звука</span>
+          </div>
+
+          <div class="track-params" id="track-params">
+            <div class="offset-row" id="offset-row">
+              <label class="noise-check-label" id="noise-check-label">
+                <input type="checkbox" id="noise-checkbox">
+                <span>убрать шум</span>
+              </label>
+              <span class="spacer"></span>
+              <input type="text" id="start-offset-field" class="small-field offset-field" inputmode="decimal"
+                     placeholder="0" spellcheck="false" autocomplete="off"
+                     aria-label="Отступ с начала трека, с"
+                     title="Отступ в секундах, можно с точностью до 0,001 с">
+              <span class="offset-unit">с.</span>
+              <span class="offset-unit offset-label">отступ</span>
+              <input type="text" id="end-offset-field" class="small-field offset-field" inputmode="decimal"
+                     placeholder="0" spellcheck="false" autocomplete="off"
+                     aria-label="Отступ в конце трека, с"
+                     title="Отступ в секундах, можно с точностью до 0,001 с">
+              <span class="offset-unit">с.</span>
+            </div>
+
+            <div class="offset-row fade-row" id="fade-row">
+              <span class="spacer"></span>
+              <label class="fade-check">
+                <input type="checkbox" id="fade-in-checkbox" aria-label="Затухание в начале"
+                       title="Плавное нарастание громкости в начале трека">
+              </label>
+              <span class="offset-unit offset-unit-empty"></span>
+              <span class="offset-unit fade-label">затухание</span>
+              <label class="fade-check">
+                <input type="checkbox" id="fade-out-checkbox" aria-label="Затухание в конце"
+                       title="Плавное затухание перед отступом в конце трека">
+              </label>
+              <span class="offset-unit offset-unit-empty"></span>
+            </div>
+
+            <div class="noise-row" id="noise-row">
+              <span class="noise-label">шумодав</span>
+              <input type="range" id="noise-slider" class="noise-slider" min="0" max="100" step="1" value="50"
+                     aria-label="Интенсивность шумодава">
+              <span id="noise-percent" class="noise-percent">50%</span>
+            </div>
+
+          </div>
+
+          <div class="individual-volume-row">
+            <span class="spacer"></span>
+            <span class="individual-label">Индивидуальная громкость</span>
+            <input type="text" id="individual-volume-field" class="small-field individual-field"
+                   inputmode="numeric" placeholder="100" spellcheck="false" autocomplete="off"
+                   aria-label="Индивидуальная громкость"
+                   title="Громкость трека в процентах, от 0 до 500">
+            <span class="individual-unit">%</span>
+          </div>
+
+          <div class="volume-controls-row">
+            <div class="volume-controls">
+              <button id="btn-vol-down" class="volume-control-btn" title="Тише на 6%"></button>
+              <button id="btn-mute" class="volume-control-btn" title="Без звука (M)"></button>
+              <button id="btn-vol-up" class="volume-control-btn" title="Громче на 6%"></button>
+            </div>
+            <div class="speed-buttons">
+              <button class="volume-control-btn speed-btn" data-rate="0.5" title="Скорость воспроизведения ×0.5">×0.5</button>
+              <button class="volume-control-btn speed-btn" data-rate="1.5" title="Скорость воспроизведения ×1.5">×1.5</button>
+              <button class="volume-control-btn speed-btn" data-rate="2" title="Скорость воспроизведения ×2">×2</button>
+            </div>
+          </div>
+
+          <div id="volume-pad" class="volume-pad" tabindex="0" role="slider" aria-label="Громкость"
+               aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.8">
+            <div class="vp-fill"></div>
+            <div class="vp-grid"></div>
+            <div class="vp-hover-line"></div>
+            <div class="vp-percent">80%</div>
+            <div class="vp-icon"></div>
+            <div class="vp-bubble"></div>
+          </div>
+          <div class="volume-caption">Клик по уровню · трекпад · перетаскивание</div>
+        </div>
+
+        <div class="repeat-section">
+          <button id="btn-repeat" class="volume-control-btn" title="Повтор: выключен"></button>
+          <button id="btn-play-next" class="volume-control-btn" title="Играть следующий"></button>
+          <button id="btn-shuffle" class="volume-control-btn" title="Перемешать (Shift+S)"></button>
+        </div>
+
+        <div class="status-section" id="status-section"></div>
+      </aside>
+
+      <div class="vertical-divider"></div>
+
+      <section id="right">
+        <div class="toolbar">
+          <button id="btn-add-files" class="toolbar-btn" title="Добавить файлы (Ctrl+O)"></button>
+          <button id="btn-remove-selected" class="toolbar-icon-btn" title="Удалить выбранные (Delete)"></button>
+          <button id="btn-comment" class="toolbar-icon-btn" title="Комментарий к треку (Ctrl+Shift+C)"></button>
+          <button id="btn-edit-tag" class="toolbar-icon-btn" title="Редактировать тег (Ctrl+T)"></button>
+
+          <div class="search-field">
+            <span class="search-icon" id="search-icon"></span>
+            <input id="search-input" type="text" placeholder="Поиск по списку" spellcheck="false"
+                   autocomplete="off" title="Поиск (Ctrl+F)">
+            <button id="btn-clear-search" class="search-clear-btn" title="Очистить поиск"></button>
+          </div>
+
+          <span class="spacer"></span>
+
+          <button id="btn-group-menu" class="toolbar-menu-btn" title="Группировка списка"></button>
+          <button id="btn-columns-menu" class="toolbar-icon-btn" title="Столбцы (или правый клик по заголовку)"></button>
+        </div>
+
+        <div class="horizontal-divider"></div>
+
+        <div id="table-area">
+          <div id="table-scroll" tabindex="0">
+            <div id="tt-header" class="tt-header"></div>
+            <div id="tt-body" class="tt-body"></div>
+            <div id="drop-indicator" class="drop-indicator"></div>
+          </div>
+          <div id="empty-state" class="empty-state">
+            <div class="empty-icon" id="empty-icon"></div>
+            <div class="empty-title">Плейлист пуст</div>
+            <div class="empty-text">Перетащите сюда аудиофайлы или папку,<br>либо добавьте их через меню «Файл» (Ctrl+O)</div>
+          </div>
+        </div>
+
+        <div class="horizontal-divider"></div>
+
+        <div class="footer">
+          <span id="footer-left"></span>
+          <span class="spacer"></span>
+          <span class="footer-hint">Перетащите файлы в список · правый клик по заголовку — столбцы</span>
+        </div>
+      </section>
+    </div>
+
+    <div class="horizontal-divider"></div>
+
+    <div class="progress-bar-row">
+      <div id="time-current" class="time-label time-current">0:00.000</div>
+      <div id="seekbar" class="seekbar" tabindex="0" role="slider" aria-label="Позиция трека"
+           aria-help="Кликните по полоске, чтобы перемотать трек">
+        <div class="sb-track">
+          <div class="sb-fill"></div>
+          <div class="sb-arrow sb-arrow-start"></div>
+          <div class="sb-arrow sb-arrow-end"></div>
+          <div class="sb-hover-marker"></div>
+          <div class="sb-thumb"></div>
+        </div>
+        <div class="sb-bubble"></div>
+      </div>
+      <div id="time-duration" class="time-label time-duration">0:00.000</div>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="context-menu" class="context-menu" hidden></div>
+  <div id="tooltip-bubble" class="tooltip-bubble" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

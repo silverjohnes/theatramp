@@ -54,7 +54,7 @@ final class AppState: ObservableObject {
     @Published var stopAfterCurrentEnabled: Bool = AppState.defaultStopAfterCurrent
     @Published var selectNextOnPlayEnabled: Bool = AppState.defaultSelectNextOnPlay
     /// Общая для всех треков интенсивность затухания при остановке (0...5):
-    /// 0 — без затухания, 1 — 0,09 с, 2 — 0,18 с и т. д.
+    /// 0 — без затухания, 1 — 1 с, 2 — 2 с, ..., 5 — 5 с.
     @Published var stopFadeIntensity: Double = 1.0 {
         didSet {
             let clamped = Self.roundedTenth(min(max(stopFadeIntensity, 0), 5))

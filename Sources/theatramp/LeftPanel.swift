@@ -236,19 +236,19 @@ struct LeftPanel: View {
                 ), in: 0...5, step: 0.1)
                 .controlSize(.small)
                 .accessibilityLabel("Интенсивность затухания (при стопе)")
-                .accessibilityValue(String(format: "%.1f", state.stopFadeIntensity))
+                .accessibilityValue(String(format: "%.1f с", state.stopFadeIntensity))
                 Text("5")
                     .font(.system(size: 9, weight: .medium).monospacedDigit())
                     .foregroundStyle(.tertiary)
-                Text(String(format: "%.1fx", state.stopFadeIntensity))
+                Text(String(format: "%.1f с", state.stopFadeIntensity))
                     .font(.system(size: 10, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 34, alignment: .trailing)
+                    .frame(width: 38, alignment: .trailing)
             }
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 6)
-        .help("Затухание при остановке: 0 — без затухания, 1 — 0,09 с, 5 — 0,45 с. Общее для всех треков")
+        .help("Затухание при остановке: 0 — без затухания, 1 — 1 с, 2 — 2 с, ..., 5 — 5 с. Общее для всех треков")
     }
 
     private var playerOptions: some View {

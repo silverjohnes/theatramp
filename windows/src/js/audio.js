@@ -392,7 +392,8 @@ export class PlayerEngine {
     this.emitState();
     const rawIntensity = Number(this.stopFadeIntensity);
     const intensity = Number.isFinite(rawIntensity) ? clamp(rawIntensity, 0, 5) : 1;
-    const duration = FADE_OUT_DURATION * intensity;
+    // Значение ползунка — длительность затухания в секундах (1 → 1 с, 5 → 5 с).
+    const duration = intensity;
     if (graph.playing && duration > 0.001) {
       this.startFade(0, duration, () => {
         if (this.activeGraph !== graph) return;

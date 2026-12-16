@@ -423,20 +423,37 @@ enum SelfTest {
             RunLoop.main.run(until: Date().addingTimeInterval(0.22))
             engine.stop()
             check(!engine.hasTrack, "стоп: трек сразу помечен остановленным")
-            RunLoop.main.run(until: Date().addingTimeInterval(0.04))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
             check(engine.effectiveVolume > 0.01 && engine.effectiveVolume < 0.99,
                   "фейд: плавное затухание при остановке")
-            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.95))
             check(engine.currentTime == 0 && engine.duration == 0,
                   "стоп: воспроизведение завершено после фейда")
         } catch {
             check(false, "ошибка теста фейда: \(error.localizedDescription)")
         }
 
-        // Короткий, но заметный fade out для паузы и остановки
+        // Короткий, но заметный fade out для паузы
         do {
             check(PlayerEngine.fadeOutDuration > 0.03 && PlayerEngine.fadeOutDuration < 0.12,
                   "длительность фейд-аута сокращена, но остаётся плавной")
+        }
+
+        // Интенсивность затухания при стопе: значение равно длительности в секундах
+        do {
+            let probe = PlayerEngine()
+            probe.stopFadeIntensity = 1
+            check(abs(probe.stopFadeDuration - 1.0) < 0.0001,
+                  "затухание при стопе 1 — 1 секунда")
+            probe.stopFadeIntensity = 5
+            check(abs(probe.stopFadeDuration - 5.0) < 0.0001,
+                  "затухание при стопе 5 — 5 секунд")
+            probe.stopFadeIntensity = 2.5
+            check(abs(probe.stopFadeDuration - 2.5) < 0.0001,
+                  "затухание при стопе 2,5 — 2,5 секунды")
+            probe.stopFadeIntensity = 0
+            check(probe.stopFadeDuration == 0,
+                  "затухание при стопе 0 — без затухания")
         }
 
         // Интенсивность шумодава в аудиографе

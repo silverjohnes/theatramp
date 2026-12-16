@@ -439,17 +439,21 @@ function samplePlaylist() {
     assert.strictEqual(engine.stopFadeIntensity, 1);
   });
 
-  await test('интенсивность затухания при стопе задаёт длительность фейда', () => {
-    const engine = new Audio.PlayerEngine();
-    const faded = [];
-    engine.startFade = (to, duration) => faded.push({ to, duration });
-    engine.activeGraph = { playing: true, shutdown() {} };
-    engine.isPlaying = true;
-    engine.stopFadeIntensity = 2.0;
-    engine.stop();
-    assert.strictEqual(faded.length, 1);
-    assert.strictEqual(faded[0].to, 0);
-    assert.ok(Math.abs(faded[0].duration - Audio.FADE_OUT_DURATION * 2) < 1e-9);
+  await test('интенсивность затухания при стопе равна длительности в секундах', () => {
+    const cases = [[1, 1], [2, 2], [5, 5], [2.5, 2.5]];
+    for (const [intensity, expected] of cases) {
+      const engine = new Audio.PlayerEngine();
+      const faded = [];
+      engine.startFade = (to, duration) => faded.push({ to, duration });
+      engine.activeGraph = { playing: true, shutdown() {} };
+      engine.isPlaying = true;
+      engine.stopFadeIntensity = intensity;
+      engine.stop();
+      assert.strictEqual(faded.length, 1);
+      assert.strictEqual(faded[0].to, 0);
+      assert.ok(Math.abs(faded[0].duration - expected) < 1e-9,
+        `ожидалось ${expected} с, получено ${faded[0].duration}`);
+    }
 
     const abrupt = new Audio.PlayerEngine();
     const abruptFades = [];

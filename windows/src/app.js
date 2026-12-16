@@ -572,10 +572,10 @@ function renderStopFade() {
     slider.value = String(value);
   }
   const label = $('stop-fade-value');
-  if (label) label.textContent = `${value.toFixed(1)}x`;
+  if (label) label.textContent = `${value.toFixed(1)} с`;
   if (slider) {
-    slider.title = 'Затухание при остановке: 0 — без затухания, 1 — 0,09 с, 5 — 0,45 с. Общее для всех треков';
-    slider.setAttribute('aria-valuetext', `${value.toFixed(1)}x`);
+    slider.title = 'Затухание при остановке: 0 — без затухания, 1 — 1 с, 2 — 2 с, ..., 5 — 5 с. Общее для всех треков';
+    slider.setAttribute('aria-valuetext', `${value.toFixed(1)} с`);
   }
 }
 

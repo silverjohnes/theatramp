@@ -65,7 +65,8 @@ final class PlayerEngine: NSObject, ObservableObject {
     /// Плавное затухание перед окончанием воспроизводимого участка трека.
     private(set) var fadeOutEnabled = true
     private var endFadeWorkItem: DispatchWorkItem?
-    /// Интенсивность затухания при остановке (0...5): 1 = 0.09 с, 0 = без затухания.
+    /// Длительность затухания при остановке в секундах (0...5):
+    /// 1 = 1 с, 5 = 5 с, 0 = без затухания.
     var stopFadeIntensity: Double = 1.0 {
         didSet {
             let clamped = min(max(stopFadeIntensity, 0), 5)
@@ -74,8 +75,8 @@ final class PlayerEngine: NSObject, ObservableObject {
             }
         }
     }
-    private var stopFadeDuration: TimeInterval {
-        Self.fadeOutDuration * min(max(stopFadeIntensity, 0), 5)
+    var stopFadeDuration: TimeInterval {
+        min(max(stopFadeIntensity, 0), 5)
     }
     /// Индивидуальная громкость текущего трека: 1.0 = 100%, до 5.0 = 500%.
     @Published var trackGain: Double = 1.0 {

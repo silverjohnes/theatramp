@@ -12,7 +12,7 @@ cleanup() {
 trap cleanup EXIT
 
 CONFIG="${1:-release}"
-APP="${THEATRAMP_APP:-/Users/silver/Downloads/Новый год 2026/theatramp.app}"
+APP="${THEATRAMP_APP:-/Users/silver/Downloads/Новый год 2027/theatramp.app}"
 BUILD_FILE="build-number.txt"
 VERSION="0.1"
 

@@ -47,7 +47,7 @@ const MIME_TYPES = {
 
 const APP_TITLE = 'Театральный проигрыватель';
 const APP_VERSION = '0.1';
-const BUILD_NUMBER = '85';
+const BUILD_NUMBER = '86';
 
 const AUDIO_EXTENSIONS = [
   'mp3', 'm4a', 'm4b', 'aac', 'alac', 'flac', 'wav', 'wave',
@@ -805,6 +805,7 @@ async function loadOneTrack(filePath) {
     fadeOut: true,
     noiseReduction: false,
     noiseReductionIntensity: 0.5,
+    repeatUntilStop: false,
   };
 }
 

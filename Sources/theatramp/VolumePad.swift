@@ -4,9 +4,15 @@ import SwiftUI
 /// Большая площадка для громкости: клик по уровню, перетаскивание или прокрутка трекпадом.
 struct VolumePad: NSViewRepresentable {
     @Binding var value: Double
+    var scaleMax: Double = 1.0
+    var accessibilityLabel: String = "Громкость"
+    var padEnabled: Bool = true
 
     func makeNSView(context: Context) -> VolumePadView {
         let view = VolumePadView()
+        view.scaleMax = scaleMax
+        view.padEnabled = padEnabled
+        view.setAccessibilityLabel(accessibilityLabel)
         view.value = value
         view.onChange = { newValue in
             value = newValue
@@ -15,6 +21,9 @@ struct VolumePad: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: VolumePadView, context: Context) {
+        nsView.scaleMax = scaleMax
+        nsView.padEnabled = padEnabled
+        nsView.setAccessibilityLabel(accessibilityLabel)
         if !nsView.isDragging, abs(nsView.value - value) > 0.001 {
             nsView.value = value
         }
@@ -22,10 +31,42 @@ struct VolumePad: NSViewRepresentable {
 }
 
 final class VolumePadView: NSView {
+    var scaleMax: Double = 1.0 {
+        didSet {
+            let clampedMax = max(scaleMax, 0.0001)
+            if abs(clampedMax - scaleMax) > 0.0001 {
+                scaleMax = clampedMax
+                return
+            }
+            let clamped = min(max(value, 0), scaleMax)
+            if abs(clamped - value) > 0.0001 {
+                value = clamped
+                return
+            }
+            setAccessibilityMinValue(NSNumber(value: 0))
+            setAccessibilityMaxValue(NSNumber(value: scaleMax))
+            setAccessibilityValue(NSNumber(value: value))
+            needsDisplay = true
+        }
+    }
+
+    var padEnabled: Bool = true {
+        didSet {
+            guard padEnabled != oldValue else { return }
+            if !padEnabled {
+                isDragging = false
+                hideTooltip()
+            }
+            alphaValue = padEnabled ? 1.0 : 0.45
+            setAccessibilityEnabled(padEnabled)
+            needsDisplay = true
+        }
+    }
+
     var value: Double = 0.8 {
         didSet {
-            let clamped = min(max(value, 0), 1)
-            if clamped != value {
+            let clamped = min(max(value, 0), max(scaleMax, 0.0001))
+            if abs(clamped - value) > 0.0001 {
                 value = clamped
                 return
             }
@@ -37,7 +78,7 @@ final class VolumePadView: NSView {
     var onChange: ((Double) -> Void)?
     private(set) var isDragging = false
     private var dragStartPoint: NSPoint = .zero
-    private var dragStartValue: Double = 0
+    private var dragStartFraction: Double = 0
     private var trackingArea: NSTrackingArea?
     private var resignObserver: NSObjectProtocol?
     private var hoverFraction: Double? {
@@ -46,6 +87,10 @@ final class VolumePadView: NSView {
         }
     }
     private let hoverBubble = HoverBubble()
+
+    private var fraction: Double {
+        min(max(value / max(scaleMax, 0.0001), 0), 1)
+    }
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -113,12 +158,14 @@ final class VolumePadView: NSView {
     }
 
     override func accessibilityPerformIncrement() -> Bool {
-        emit(value + 0.05)
+        guard padEnabled else { return false }
+        emit(fraction: fraction + 0.05)
         return true
     }
 
     override func accessibilityPerformDecrement() -> Bool {
-        emit(value - 0.05)
+        guard padEnabled else { return false }
+        emit(fraction: fraction - 0.05)
         return true
     }
 
@@ -126,6 +173,7 @@ final class VolumePadView: NSView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let rect = bounds.insetBy(dx: 1, dy: 1)
         let radius: CGFloat = 14
+        let currentFraction = padEnabled ? fraction : 0
 
         // фон
         let background = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
@@ -138,14 +186,14 @@ final class VolumePadView: NSView {
             NSColor.textBackgroundColor.withAlphaComponent(0.6).setFill()
             background.fill()
         }
-        let isHovered = hoverFraction != nil
+        let isHovered = hoverFraction != nil && padEnabled
         (isHovered ? NSColor.controlAccentColor.withAlphaComponent(0.55)
                    : NSColor.separatorColor.withAlphaComponent(0.55)).setStroke()
         background.lineWidth = isHovered ? 1.5 : 1
         background.stroke()
 
         // заполнение
-        let fillHeight = max(rect.height * CGFloat(value), 0)
+        let fillHeight = max(rect.height * CGFloat(currentFraction), 0)
         if fillHeight > 0 {
             let fillRect = NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: fillHeight)
             let fillPath = NSBezierPath(roundedRect: fillRect, xRadius: radius, yRadius: radius)
@@ -158,7 +206,7 @@ final class VolumePadView: NSView {
             gradient?.draw(in: fillRect, angle: 90)
             if fillHeight > 6 {
                 let shineRect = NSRect(x: rect.minX + 7, y: rect.minY + fillHeight - 3,
-                                       width: rect.width - 14, height: 1.5)
+                                       width: max(rect.width - 14, 1), height: 1.5)
                 NSColor.white.withAlphaComponent(0.32).setFill()
                 NSBezierPath(roundedRect: shineRect, xRadius: 0.75, yRadius: 0.75).fill()
             }
@@ -179,7 +227,7 @@ final class VolumePadView: NSView {
         context.restoreGState()
 
         // линия под курсором при наведении
-        if let hoverFraction {
+        if let hoverFraction, padEnabled {
             let y = rect.minY + rect.height * CGFloat(min(max(hoverFraction, 0), 1))
             let shadowLine = NSBezierPath()
             shadowLine.move(to: NSPoint(x: rect.minX + 9, y: y))
@@ -199,20 +247,21 @@ final class VolumePadView: NSView {
         }
 
         // подпись
-        let percent = "\(Int((value * 100).rounded()))%"
+        let percentText = padEnabled ? "\(Int((value * 100).rounded()))%" : "—"
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         let shadow = NSShadow()
         shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
         shadow.shadowBlurRadius = 3
         shadow.shadowOffset = NSSize(width: 0, height: -1)
+        let fontSize: CGFloat = rect.width < 64 ? 15 : (rect.width < 88 ? 19 : 24)
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 24, weight: .heavy),
+            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .heavy),
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: style,
             .shadow: shadow,
         ]
-        let string = NSAttributedString(string: percent, attributes: attributes)
+        let string = NSAttributedString(string: percentText, attributes: attributes)
         let size = string.size()
         let textRect = NSRect(x: rect.minX,
                               y: rect.midY - size.height / 2 + 2,
@@ -221,7 +270,7 @@ final class VolumePadView: NSView {
         string.draw(in: textRect)
 
         // иконка
-        if let image = NSImage(systemSymbolName: value > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill",
+        if let image = NSImage(systemSymbolName: currentFraction > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill",
                                accessibilityDescription: "Громкость") {
             let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
             let symbol = image.withSymbolConfiguration(config) ?? image
@@ -235,6 +284,7 @@ final class VolumePadView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        guard padEnabled else { return }
         let delta: Double
         if event.hasPreciseScrollingDeltas {
             // Трекпад: направление прокрутки инвертировано относительно колеса —
@@ -244,32 +294,33 @@ final class VolumePadView: NSView {
             delta = Double(event.scrollingDeltaY) * 0.04
         }
         guard delta != 0 else { return }
-        emit(value + delta)
+        emit(fraction: fraction + delta)
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard padEnabled else { return }
         window?.makeFirstResponder(self)
         hideTooltip()
         let point = convert(event.locationInWindow, from: nil)
         let target = fraction(at: point)
-        emit(target)
+        emit(fraction: target)
         isDragging = true
         dragStartPoint = point
-        dragStartValue = target
+        dragStartFraction = target
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard isDragging else { return }
+        guard isDragging, padEnabled else { return }
         let point = convert(event.locationInWindow, from: nil)
         let rect = bounds.insetBy(dx: 1, dy: 1)
         let delta = Double(point.y - dragStartPoint.y) / Double(max(rect.height, 1))
-        emit(dragStartValue + delta)
+        emit(fraction: dragStartFraction + delta)
     }
 
     override func mouseUp(with event: NSEvent) {
         isDragging = false
         let point = convert(event.locationInWindow, from: nil)
-        if bounds.contains(point) {
+        if padEnabled, bounds.contains(point) {
             updateTooltip(for: point)
         } else {
             hideTooltip()
@@ -277,12 +328,12 @@ final class VolumePadView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard !isDragging else { return }
+        guard padEnabled, !isDragging else { return }
         updateTooltip(for: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard !isDragging else { return }
+        guard padEnabled, !isDragging else { return }
         updateTooltip(for: convert(event.locationInWindow, from: nil))
     }
 
@@ -291,11 +342,15 @@ final class VolumePadView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        guard padEnabled else {
+            super.keyDown(with: event)
+            return
+        }
         switch event.keyCode {
         case 126:
-            emit(value + 0.05)
+            emit(fraction: fraction + 0.05)
         case 125:
-            emit(value - 0.05)
+            emit(fraction: fraction - 0.05)
         default:
             super.keyDown(with: event)
         }
@@ -309,12 +364,13 @@ final class VolumePadView: NSView {
     }
 
     private func updateTooltip(for point: NSPoint) {
-        guard bounds.contains(point) else {
+        guard padEnabled, bounds.contains(point) else {
             hideTooltip()
             return
         }
-        hoverFraction = fraction(at: point)
-        let percent = Int((fraction(at: point) * 100).rounded())
+        let pointFraction = fraction(at: point)
+        hoverFraction = pointFraction
+        let percent = Int((pointFraction * scaleMax * 100).rounded())
         showTooltip(percent: percent, at: point)
     }
 
@@ -329,9 +385,10 @@ final class VolumePadView: NSView {
         hoverBubble.hide()
     }
 
-    private func emit(_ newValue: Double) {
-        let clamped = min(max(newValue, 0), 1)
-        value = clamped
-        onChange?(clamped)
+    private func emit(fraction newFraction: Double) {
+        let clampedFraction = min(max(newFraction, 0), 1)
+        let newValue = clampedFraction * scaleMax
+        value = newValue
+        onChange?(newValue)
     }
 }

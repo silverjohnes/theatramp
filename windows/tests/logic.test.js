@@ -436,6 +436,32 @@ function samplePlaylist() {
     assert.strictEqual(engine.fadeInEnabled, false);
     assert.strictEqual(engine.fadeOutEnabled, true);
     assert.strictEqual(engine.effectiveVolume, 0.8);
+    assert.strictEqual(engine.stopFadeIntensity, 1);
+  });
+
+  await test('интенсивность затухания при стопе задаёт длительность фейда', () => {
+    const engine = new Audio.PlayerEngine();
+    const faded = [];
+    engine.startFade = (to, duration) => faded.push({ to, duration });
+    engine.activeGraph = { playing: true, shutdown() {} };
+    engine.isPlaying = true;
+    engine.stopFadeIntensity = 2.0;
+    engine.stop();
+    assert.strictEqual(faded.length, 1);
+    assert.strictEqual(faded[0].to, 0);
+    assert.ok(Math.abs(faded[0].duration - Audio.FADE_OUT_DURATION * 2) < 1e-9);
+
+    const abrupt = new Audio.PlayerEngine();
+    const abruptFades = [];
+    let shutdown = false;
+    abrupt.startFade = (to, duration) => abruptFades.push(duration);
+    abrupt.activeGraph = { playing: true, shutdown() { shutdown = true; } };
+    abrupt.isPlaying = true;
+    abrupt.stopFadeIntensity = 0;
+    abrupt.stop();
+    assert.strictEqual(abruptFades.length, 0);
+    assert.strictEqual(shutdown, true);
+    assert.strictEqual(abrupt.activeGraph, null);
   });
 
   console.log('AppState');
@@ -481,8 +507,11 @@ function samplePlaylist() {
     assert.strictEqual(track.noiseReduction, false);
     assert.strictEqual(track.noiseReductionIntensity, 0.5);
     assert.strictEqual(track.gain, 1);
+    assert.strictEqual(track.repeatUntilStop, false);
     assert.strictEqual(st.stopAfterCurrentEnabled, true);
     assert.strictEqual(st.selectNextOnPlayEnabled, true);
+    assert.strictEqual(st.stopFadeIntensity, 1);
+    assert.strictEqual(st.player.stopFadeIntensity, 1);
     assert.deepStrictEqual([...st.visibleColumns], ['comment', 'trackNumber', 'title', 'duration', 'fileName']);
     assert.deepStrictEqual(st.orderedVisibleColumns, ['comment', 'trackNumber', 'title', 'duration', 'fileName']);
   });
@@ -624,6 +653,47 @@ function samplePlaylist() {
     assert.strictEqual(st.selectNextOnPlayEnabled, true);
   });
 
+  await test('интенсивность затухания при стопе: загрузка, ограничение и сохранение', async () => {
+    const st = await stateFromSaved(savedState({ stopFadeIntensity: 3.46 }));
+    assert.strictEqual(st.stopFadeIntensity, 3.5);
+    assert.strictEqual(st.player.stopFadeIntensity, 3.5);
+    st.setStopFadeIntensity(7);
+    assert.strictEqual(st.stopFadeIntensity, 5);
+    assert.strictEqual(st.player.stopFadeIntensity, 5);
+    st.setStopFadeIntensity(-2);
+    assert.strictEqual(st.stopFadeIntensity, 0);
+    assert.strictEqual(st.player.stopFadeIntensity, 0);
+    assert.strictEqual(st.persistedState().stopFadeIntensity, 0);
+  });
+
+  await test('повтор трека до стопа перезапускает трек и отменяется через undo', async () => {
+    const st = await stateFromSaved(savedState());
+    st.setRepeatUntilStop(true, 't1');
+    assert.strictEqual(st.track('t1').repeatUntilStop, true);
+    assert.ok(st.canUndo);
+    const calls = [];
+    st.player = {
+      hasTrack: true,
+      isPlaying: true,
+      currentTime: 2,
+      seek(to) { this.currentTime = to; calls.push('seek'); },
+      play() { calls.push('play'); this.isPlaying = true; },
+      pause() { calls.push('pause'); this.isPlaying = false; },
+      stop() { calls.push('stop'); this.hasTrack = false; this.isPlaying = false; },
+    };
+    st.currentTrackID = 't1';
+    st.stopAfterCurrentEnabled = true;
+    st.trackDidFinish();
+    assert.deepStrictEqual(calls, ['seek', 'play']);
+    assert.strictEqual(st.currentTrackID, 't1');
+    // Остановка всё равно прекращает повтор.
+    st.stopPlayback();
+    assert.strictEqual(st.currentTrackID, null);
+    assert.deepStrictEqual(calls, ['seek', 'play', 'stop']);
+    st.undo();
+    assert.strictEqual(st.track('t1').repeatUntilStop, false);
+  });
+
   await test('стрелки вверх/вниз перемещают фокус (выделение) по видимым трекам', async () => {
     const st = await stateFromSaved(savedState({
       playlists: [{
@@ -682,32 +752,56 @@ function samplePlaylist() {
     assert.strictEqual(st.stopPressTracker, undefined);
   });
 
-  await test('Space ставит паузу/продолжает текущий трек, не переключая выделение', async () => {
+  await test('Space всегда запускает выделенный трек, пауза/продолжение — для выделенного текущего', async () => {
     const st = await stateFromSaved(savedState());
     const calls = [];
+    st.play = (track) => {
+      calls.push(`start:${track.id}`);
+      st.currentTrackID = track.id;
+    };
     st.player = {
       hasTrack: true,
       isPlaying: true,
       pause() { calls.push('pause'); this.isPlaying = false; },
-      play() { calls.push('play'); this.isPlaying = true; },
+      play() { calls.push('resume'); this.isPlaying = true; },
       stop() { calls.push('stop'); this.hasTrack = false; this.isPlaying = false; },
     };
+    // Играет t1, выделен t2 — Space запускает выделенный t2.
     st.currentTrackID = 't1';
     st.selection = new Set(['t2']);
-    st.status = '';
     st.handleHotkey('playPause');
-    assert.strictEqual(calls[calls.length - 1], 'pause');
-    assert.strictEqual(st.currentTrackID, 't1');
-    assert.strictEqual(st.player.hasTrack, true);
-    assert.strictEqual(st.player.isPlaying, false);
+    assert.deepStrictEqual(calls, ['start:t2']);
+    assert.strictEqual(st.currentTrackID, 't2');
+    // Выделен текущий трек — Space ставит паузу, повторно продолжает.
+    st.selection = new Set(['t2']);
+    st.player.hasTrack = true;
+    st.player.isPlaying = true;
+    calls.length = 0;
     st.handleHotkey('playPause');
-    assert.strictEqual(calls[calls.length - 1], 'play');
+    assert.deepStrictEqual(calls, ['pause']);
+    assert.strictEqual(st.currentTrackID, 't2');
+    st.handleHotkey('playPause');
+    assert.deepStrictEqual(calls, ['pause', 'resume']);
+    assert.strictEqual(st.currentTrackID, 't2');
+    // Другой трек на паузе, выделен t1 — Space запускает t1.
+    st.player.isPlaying = false;
+    st.selection = new Set(['t1']);
+    calls.length = 0;
+    st.handleHotkey('playPause');
+    assert.deepStrictEqual(calls, ['start:t1']);
     assert.strictEqual(st.currentTrackID, 't1');
-    assert.strictEqual(st.player.isPlaying, true);
+    // Без выделения Space переключает текущий трек.
+    st.selection = new Set();
+    st.player.hasTrack = true;
+    st.player.isPlaying = true;
+    calls.length = 0;
+    st.handleHotkey('playPause');
+    assert.deepStrictEqual(calls, ['pause']);
+    // S всё ещё останавливает воспроизведение.
+    calls.length = 0;
     st.handleHotkey('stop');
-    assert.strictEqual(calls[calls.length - 1], 'stop');
+    assert.deepStrictEqual(calls, ['stop']);
     assert.strictEqual(st.currentTrackID, null);
-    assert.strictEqual(st.player.hasTrack, false);
     assert.strictEqual(st.status, 'Остановлено');
   });
 

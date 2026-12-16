@@ -148,6 +148,7 @@ export class PlayerEngine {
     this.endOffset = 0;
     this.fadeInEnabled = false;
     this.fadeOutEnabled = true;
+    this.stopFadeIntensity = 1.0;
     this.endFadeStarted = false;
     this.endFadeActive = false;
 
@@ -389,8 +390,11 @@ export class PlayerEngine {
     this.resetEndFade();
     this.stopTickTimer();
     this.emitState();
-    if (graph.playing) {
-      this.startFade(0, FADE_OUT_DURATION, () => {
+    const rawIntensity = Number(this.stopFadeIntensity);
+    const intensity = Number.isFinite(rawIntensity) ? clamp(rawIntensity, 0, 5) : 1;
+    const duration = FADE_OUT_DURATION * intensity;
+    if (graph.playing && duration > 0.001) {
+      this.startFade(0, duration, () => {
         if (this.activeGraph !== graph) return;
         this.finalizeStop();
       });

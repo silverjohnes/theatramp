@@ -256,8 +256,19 @@ enum SelfTest {
                   "интенсивность шумодава сохраняется в модели трека")
             check(!decoded.fadeIn && decoded.fadeOut,
                   "по умолчанию фейд начала выключен, фейд окончания включён")
+            check(!decoded.repeatUntilStop,
+                  "по умолчанию повтор трека до стопа выключен")
         } else {
             check(false, "индивидуальная громкость: сериализация трека")
+        }
+        let repeatModel = Track(path: "/tmp/repeat.mp3", title: "Повтор",
+                                fileName: "repeat.mp3", repeatUntilStop: true)
+        if let encoded = try? JSONEncoder().encode(repeatModel),
+           let decoded = try? JSONDecoder().decode(Track.self, from: encoded) {
+            check(decoded.repeatUntilStop,
+                  "повтор трека до стопа сохраняется в модели трека")
+        } else {
+            check(false, "повтор трека до стопа: сериализация трека")
         }
         check(Format.seconds(1.5) == "1.5" && Format.seconds(0.125) == "0.125"
                 && Format.seconds(2) == "2", "формат отступов в секундах")
@@ -299,6 +310,27 @@ enum SelfTest {
         let fadeSettingsTrack = AppState.shared.track(id: gainTarget.id)
         check(fadeSettingsTrack?.fadeIn == true && fadeSettingsTrack?.fadeOut == false,
               "галочки затухания сохраняются в плейлисте для трека")
+        AppState.shared.setRepeatUntilStop(true, for: gainTarget.id)
+        check(AppState.shared.track(id: gainTarget.id)?.repeatUntilStop == true,
+              "повтор трека до стопа сохраняется в плейлисте для трека")
+        AppState.shared.setRepeatUntilStop(false, for: gainTarget.id)
+        check(AppState.shared.track(id: gainTarget.id)?.repeatUntilStop == false,
+              "повтор трека до стопа выключается")
+        let savedStopFade = AppState.shared.stopFadeIntensity
+        AppState.shared.setStopFadeIntensity(2.56)
+        check(abs(AppState.shared.stopFadeIntensity - 2.6) < 0.0001
+                && abs(AppState.shared.player.stopFadeIntensity - 2.6) < 0.0001,
+              "интенсивность затухания при стопе передаётся плееру")
+        AppState.shared.setStopFadeIntensity(9)
+        check(AppState.shared.stopFadeIntensity == 5,
+              "интенсивность затухания при стопе ограничена 5")
+        AppState.shared.setStopFadeIntensity(-1)
+        check(AppState.shared.stopFadeIntensity == 0
+                && AppState.shared.player.stopFadeIntensity == 0,
+              "интенсивность затухания при стопе может быть 0 (без затухания)")
+        AppState.shared.setStopFadeIntensity(savedStopFade)
+        check(abs(AppState.shared.player.stopFadeIntensity - savedStopFade) < 0.0001,
+              "интенсивность затухания при стопе восстановлена")
         AppState.shared.playlists = savedGainPlaylists
 
         // Относительные пути и поиск state.json
@@ -642,21 +674,36 @@ enum SelfTest {
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             check(AppState.shared.currentTrackID == first.id && AppState.shared.player.isPlaying,
                   "Space запускает выделенный трек")
-            // Выделяем другой трек во время воспроизведения: Space всё равно должен поставить паузу.
+            // Выделяем другой трек во время воспроизведения: Space запускает выделенный.
             AppState.shared.selection = [second.id]
             _ = AppState.shared.handleHotkey(.playPause)
-            let pauseDelay = Date().addingTimeInterval(0.15)
-            while Date() < pauseDelay && AppState.shared.player.isPlaying {
+            var waitUntil = Date().addingTimeInterval(0.2)
+            while Date() < waitUntil &&
+                    !(AppState.shared.currentTrackID == second.id && AppState.shared.player.isPlaying) {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.01))
             }
-            check(AppState.shared.currentTrackID == first.id
+            check(AppState.shared.currentTrackID == second.id && AppState.shared.player.isPlaying,
+                  "Space запускает выделенный трек, даже если играет другой")
+            // Выделен текущий трек — Space ставит паузу.
+            _ = AppState.shared.handleHotkey(.playPause)
+            waitUntil = Date().addingTimeInterval(0.15)
+            while Date() < waitUntil && AppState.shared.player.isPlaying {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            check(AppState.shared.currentTrackID == second.id
                     && AppState.shared.player.hasTrack
                     && !AppState.shared.player.isPlaying,
-                  "Space ставит паузу текущего трека, не переключая выделение")
+                  "Space ставит паузу выделенного текущего трека")
+            // На паузе выделяем другой трек — Space запускает именно его.
+            AppState.shared.selection = [first.id]
             _ = AppState.shared.handleHotkey(.playPause)
-            check(AppState.shared.currentTrackID == first.id
-                    && AppState.shared.player.isPlaying,
-                  "повторный Space продолжает текущий трек")
+            waitUntil = Date().addingTimeInterval(0.2)
+            while Date() < waitUntil &&
+                    !(AppState.shared.currentTrackID == first.id && AppState.shared.player.isPlaying) {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            check(AppState.shared.currentTrackID == first.id && AppState.shared.player.isPlaying,
+                  "Space с паузы запускает другой выделенный трек")
             _ = AppState.shared.handleHotkey(.stop)
             let stopDelay = Date().addingTimeInterval(0.15)
             while Date() < stopDelay && (AppState.shared.player.hasTrack || AppState.shared.player.isPlaying) {

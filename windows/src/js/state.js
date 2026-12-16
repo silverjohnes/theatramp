@@ -68,6 +68,7 @@ function normalizeTrack(raw) {
     fadeOut: r.fadeOut == null ? true : !!r.fadeOut,
     noiseReduction: !!r.noiseReduction,
     noiseReductionIntensity: clamp(num(r.noiseReductionIntensity, 0.5), 0, 1),
+    repeatUntilStop: !!r.repeatUntilStop,
   };
 }
 
@@ -120,6 +121,7 @@ export class AppState {
     this.playNextEnabled = true;
     this.stopAfterCurrentEnabled = true;
     this.selectNextOnPlayEnabled = false;
+    this.stopFadeIntensity = 1.0;
 
     this.status = '';
     this.deleteTracksRequest = null;
@@ -130,6 +132,7 @@ export class AppState {
     this.importState = null;
 
     this.player = new PlayerEngine();
+    this.player.stopFadeIntensity = this.stopFadeIntensity;
     this.hotkeys = defaultHotkeys();
 
     this.listeners = new Set();
@@ -227,6 +230,12 @@ export class AppState {
       this.playNextEnabled = saved.playNext == null ? true : !!saved.playNext;
       this.stopAfterCurrentEnabled = saved.stopAfterCurrent == null ? true : !!saved.stopAfterCurrent;
       this.selectNextOnPlayEnabled = saved.selectNextOnPlay == null ? false : !!saved.selectNextOnPlay;
+      const rawStopFade = saved.stopFadeIntensity;
+      const savedStopFade = rawStopFade == null || rawStopFade === '' ? NaN : Number(rawStopFade);
+      this.stopFadeIntensity = Number.isFinite(savedStopFade)
+        ? Math.round(clamp(savedStopFade, 0, 5) * 10) / 10
+        : 1.0;
+      if (this.player) this.player.stopFadeIntensity = this.stopFadeIntensity;
       this.groupMode = GROUP_MODES.some((g) => g.id === saved.groupMode) ? saved.groupMode : 'none';
       const columnVersion = Number(saved.columnDefaultsVersion) || 1;
       if (columnVersion < COLUMN_DEFAULTS_VERSION) {
@@ -852,15 +861,20 @@ export class AppState {
   }
 
   playSelectedOrToggle() {
-    // Пока трек загружен (играет или на паузе), пробел только ставит
-    // паузу или продолжает его — даже если выделен другой трек.
-    if (this.player.hasTrack) {
-      this.togglePlayPause();
-      return;
-    }
+    // Пробел и кнопка Play всегда запускают выделенный трек:
+    // если выделен другой трек — начинаем его, даже если текущий на паузе;
+    // если выделен текущий — переключаем паузу/воспроизведение.
     const track = this.selectedTrack;
     if (track) {
-      this.play(track);
+      if (this.currentTrackID === track.id && this.player.hasTrack) {
+        this.togglePlayPause();
+      } else {
+        this.play(track);
+      }
+      return;
+    }
+    if (this.player.hasTrack) {
+      this.togglePlayPause();
     } else {
       const first = this.currentPlaylist?.tracks[0];
       if (first) this.play(first);
@@ -1137,6 +1151,36 @@ export class AppState {
     this.notify();
   }
 
+  setRepeatUntilStop(enabled, trackID) {
+    const existing = this.track(trackID);
+    if (existing && existing.repeatUntilStop === !!enabled) return;
+    this.pushUndo(`repeat-until-stop-${trackID}`);
+    let found = false;
+    for (const playlist of this.playlists) {
+      for (const track of playlist.tracks) {
+        if (track.id === trackID) {
+          track.repeatUntilStop = !!enabled;
+          found = true;
+        }
+      }
+    }
+    if (found) {
+      const target = this.track(trackID);
+      if (target) {
+        this.status = `Повтор трека «${target.title}» до стопа: ${enabled ? 'вкл' : 'выкл'}`;
+      }
+    }
+    this.notify();
+  }
+
+  setStopFadeIntensity(value) {
+    const clamped = Math.round(clamp(Number(value) || 0, 0, 5) * 10) / 10;
+    if (Math.abs(clamped - this.stopFadeIntensity) < 0.0001) return;
+    this.stopFadeIntensity = clamped;
+    if (this.player) this.player.stopFadeIntensity = clamped;
+    this.notify();
+  }
+
   togglePlayPause() {
     if (!this.player.hasTrack) {
       this.playSelectedOrToggle();
@@ -1240,6 +1284,11 @@ export class AppState {
   }
 
   trackDidFinish() {
+    const current = this.currentTrack;
+    if (current && current.repeatUntilStop) {
+      this.replayCurrent();
+      return;
+    }
     if (this.repeatMode === 'one') {
       this.replayCurrent();
       return;
@@ -1498,6 +1547,7 @@ export class AppState {
       playNext: this.playNextEnabled,
       stopAfterCurrent: this.stopAfterCurrentEnabled,
       selectNextOnPlay: this.selectNextOnPlayEnabled,
+      stopFadeIntensity: this.stopFadeIntensity,
       groupMode: this.groupMode,
       visibleColumns: [...this.visibleColumns],
       columnOrder: this.orderedVisibleColumns,

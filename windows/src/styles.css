@@ -312,6 +312,59 @@ button {
   min-height: 8px;
 }
 
+.stop-fade-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 0 14px 6px;
+  flex: none;
+}
+
+.stop-fade-title {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  text-align: center;
+}
+
+.stop-fade-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+}
+
+.stop-fade-bound {
+  flex: none;
+  font-size: 9px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--tertiary);
+}
+
+.stop-fade-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.stop-fade-value {
+  flex: none;
+  width: 34px;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary);
+}
+
 .transport {
   display: flex;
   align-items: center;
@@ -605,6 +658,15 @@ button {
   flex: none;
 }
 
+.repeat-until-row {
+  display: flex;
+  align-items: center;
+}
+
+.repeat-until-row .noise-check-label.disabled {
+  opacity: 0.45;
+}
+
 .individual-volume-row {
   display: flex;
   align-items: center;
@@ -718,10 +780,19 @@ button {
   letter-spacing: -0.02em;
 }
 
-.volume-pad {
-  position: relative;
+.volume-pad-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
   height: clamp(84px, 16vh, 108px);
   flex: none;
+}
+
+.volume-pad {
+  position: relative;
+  height: 100%;
+  flex: 2 1 0;
+  min-width: 0;
   border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--separator) 80%, transparent);
   background: linear-gradient(
@@ -744,6 +815,21 @@ button {
 
 .volume-pad:focus-visible {
   box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.volume-pad.individual {
+  flex: 1 1 0;
+}
+
+.volume-pad.disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.volume-pad.disabled:hover,
+.volume-pad.disabled:focus-visible {
+  border-color: color-mix(in srgb, var(--separator) 80%, transparent);
+  box-shadow: none;
 }
 
 .vp-fill {
@@ -828,6 +914,24 @@ button {
   color: var(--text);
   opacity: 0.65;
   pointer-events: none;
+}
+
+.volume-pad.individual .vp-percent {
+  font-size: 19px;
+}
+
+.volume-pad.individual .vp-grid {
+  left: 6px;
+  right: 6px;
+}
+
+.volume-pad.individual .vp-hover-line {
+  left: 6px;
+  right: 6px;
+}
+
+.volume-pad.individual .vp-icon {
+  bottom: 9px;
 }
 
 .volume-caption {
@@ -1837,6 +1941,27 @@ button {
     padding-right: 10px;
   }
 
+  .stop-fade-section {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .stop-fade-title {
+    font-size: 9px;
+  }
+
+  .volume-pad-row {
+    gap: 4px;
+  }
+
+  .volume-pad .vp-percent {
+    font-size: 17px;
+  }
+
+  .volume-pad.individual .vp-percent {
+    font-size: 15px;
+  }
+
   .player-options {
     flex-direction: column;
     align-items: flex-start;
@@ -2006,7 +2131,7 @@ button {
     padding-top: 8px;
   }
 
-  .volume-pad {
+  .volume-pad-row {
     height: 78px;
   }
 

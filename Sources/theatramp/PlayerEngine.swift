@@ -36,7 +36,7 @@ final class PlayerEngine: NSObject, ObservableObject {
                 playbackRate = clamped
                 return
             }
-            activeGraph?.rateUnit.rate = Float(clamped)
+            activeGraph?.setRate(clamped)
             if let anchor = timeAnchor {
                 positionAtAnchor = clampedPosition(
                     positionAtAnchor + Date().timeIntervalSince(anchor) * rateAnchor
@@ -65,6 +65,18 @@ final class PlayerEngine: NSObject, ObservableObject {
     /// Плавное затухание перед окончанием воспроизводимого участка трека.
     private(set) var fadeOutEnabled = true
     private var endFadeWorkItem: DispatchWorkItem?
+    /// Интенсивность затухания при остановке (0...5): 1 = 0.09 с, 0 = без затухания.
+    var stopFadeIntensity: Double = 1.0 {
+        didSet {
+            let clamped = min(max(stopFadeIntensity, 0), 5)
+            if abs(clamped - stopFadeIntensity) > 0.0001 {
+                stopFadeIntensity = clamped
+            }
+        }
+    }
+    private var stopFadeDuration: TimeInterval {
+        Self.fadeOutDuration * min(max(stopFadeIntensity, 0), 5)
+    }
     /// Индивидуальная громкость текущего трека: 1.0 = 100%, до 5.0 = 500%.
     @Published var trackGain: Double = 1.0 {
         didSet {
@@ -173,7 +185,7 @@ final class PlayerEngine: NSObject, ObservableObject {
 
         activeGraph = graph
         stopping = false
-        graph.rateUnit.rate = Float(playbackRate)
+        graph.setRate(playbackRate)
         duration = graph.duration
         self.startOffset = max(startOffset, 0)
         self.endOffset = max(endOffset, 0)
@@ -270,7 +282,7 @@ final class PlayerEngine: NSObject, ObservableObject {
             fadeLevel = 1.0
         }
         applyCurrentGain()
-        graph.rateUnit.rate = Float(playbackRate)
+        graph.setRate(playbackRate)
         timeAnchor = Date()
         rateAnchor = playbackRate
         graph.node.play()
@@ -312,8 +324,9 @@ final class PlayerEngine: NSObject, ObservableObject {
         stopping = true
         cancelEndFade()
         stopTimer()
-        if graph.node.isPlaying {
-            startFade(to: 0, duration: Self.fadeOutDuration) { [weak self, weak graph] in
+        let duration = stopFadeDuration
+        if graph.node.isPlaying, duration > 0.001 {
+            startFade(to: 0, duration: duration) { [weak self, weak graph] in
                 guard let self, let graph, self.activeGraph === graph else { return }
                 self.finalizeStop()
             }
@@ -522,7 +535,7 @@ final class PlayerEngine: NSObject, ObservableObject {
             guard let self, self.timeAnchor != nil else { return }
             self.currentTime = self.computedPosition()
         }
-        t.tolerance = Self.positionUpdateInterval * 0.15
+        t.tolerance = Self.positionUpdateInterval * 0.25
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -544,6 +557,7 @@ private final class PlaybackGraph {
     let format: AVAudioFormat
     let duration: Double
     private var scheduleToken = 0
+    private var lastAppliedGain: Float = .nan
 
     init(url: URL) throws {
         file = try AVAudioFile(forReading: url)
@@ -563,6 +577,7 @@ private final class PlaybackGraph {
         lowPassBand.frequency = 20000
         lowPassBand.bandwidth = 0.5
         lowPassBand.bypass = true
+        rateUnit.bypass = true
         gainUnit.globalGain = 0
         engine.attach(node)
         engine.attach(rateUnit)
@@ -574,12 +589,24 @@ private final class PlaybackGraph {
         try engine.start()
     }
 
+    /// При обычной скорости (×1) обходим блок изменения темпа/скорости,
+    /// чтобы не тратить CPU на его обработку.
+    func setRate(_ rate: Double) {
+        let clamped = min(max(rate, 0.25), 4)
+        let bypass = abs(clamped - 1.0) < 0.0001
+        if rateUnit.bypass != bypass { rateUnit.bypass = bypass }
+        let value = Float(clamped)
+        if abs(rateUnit.rate - value) > 0.0001 {
+            rateUnit.rate = value
+        }
+    }
+
     func setGain(_ linear: Double) {
         let clamped = max(linear, 0)
-        if clamped <= 0.0001 {
-            gainUnit.globalGain = -96
-        } else {
-            gainUnit.globalGain = min(24, Float(20 * log10(clamped)))
+        let decibels: Float = clamped <= 0.0001 ? -96 : min(24, Float(20 * log10(clamped)))
+        if lastAppliedGain.isNaN || abs(decibels - lastAppliedGain) > 0.01 {
+            lastAppliedGain = decibels
+            gainUnit.globalGain = decibels
         }
     }
 
@@ -631,7 +658,7 @@ private final class PlaybackGraph {
             }
             return
         }
-        rateUnit.rate = Float(min(max(rate, 0.25), 4))
+        setRate(rate)
         let frames = AVAudioFrameCount(min(remaining, AVAudioFramePosition(UInt32.max)))
         node.scheduleSegment(file,
                              startingFrame: startFrame,

@@ -31,9 +31,21 @@
 
         <div class="left-spacer"></div>
 
+        <div class="stop-fade-section" id="stop-fade-section">
+          <div class="stop-fade-title">Интенсивность затухания (при стопе)</div>
+          <div class="stop-fade-controls">
+            <span class="stop-fade-bound">0</span>
+            <input type="range" id="stop-fade-slider" class="stop-fade-slider"
+                   min="0" max="5" step="0.1" value="1"
+                   aria-label="Интенсивность затухания (при стопе)">
+            <span class="stop-fade-bound">5</span>
+            <span id="stop-fade-value" class="stop-fade-value">1.0x</span>
+          </div>
+        </div>
+
         <div class="transport" id="transport">
           <button id="btn-prev" class="transport-btn" title="Предыдущий (Ctrl+←)"></button>
-          <button id="btn-play" class="play-btn" title="Пауза / продолжить (Space)"></button>
+          <button id="btn-play" class="play-btn" title="Плей (Space)"></button>
           <button id="btn-stop" class="transport-btn transport-stop" title="Остановить трек (S)"></button>
           <button id="btn-next" class="transport-btn" title="Следующий (Ctrl+→)"></button>
         </div>
@@ -100,6 +112,13 @@
               <span id="noise-percent" class="noise-percent">50%</span>
             </div>
 
+            <div class="repeat-until-row" id="repeat-until-row">
+              <label class="noise-check-label" id="repeat-until-label">
+                <input type="checkbox" id="repeat-until-stop-checkbox">
+                <span>повторять трек до стопа</span>
+              </label>
+            </div>
+
           </div>
 
           <div class="individual-volume-row">
@@ -125,16 +144,28 @@
             </div>
           </div>
 
-          <div id="volume-pad" class="volume-pad" tabindex="0" role="slider" aria-label="Громкость"
-               aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.8">
-            <div class="vp-fill"></div>
-            <div class="vp-grid"></div>
-            <div class="vp-hover-line"></div>
-            <div class="vp-percent">80%</div>
-            <div class="vp-icon"></div>
-            <div class="vp-bubble"></div>
+          <div class="volume-pad-row">
+            <div id="volume-pad" class="volume-pad" tabindex="0" role="slider" aria-label="Общая громкость"
+                 aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.8">
+              <div class="vp-fill"></div>
+              <div class="vp-grid"></div>
+              <div class="vp-hover-line"></div>
+              <div class="vp-percent">80%</div>
+              <div class="vp-icon"></div>
+              <div class="vp-bubble"></div>
+            </div>
+            <div id="individual-volume-pad" class="volume-pad individual" tabindex="0" role="slider"
+                 aria-label="Индивидуальная громкость трека" aria-valuemin="0" aria-valuemax="1"
+                 aria-valuenow="0.2" aria-valuetext="100%" aria-disabled="true">
+              <div class="vp-fill"></div>
+              <div class="vp-grid"></div>
+              <div class="vp-hover-line"></div>
+              <div class="vp-percent">—</div>
+              <div class="vp-icon"></div>
+              <div class="vp-bubble"></div>
+            </div>
           </div>
-          <div class="volume-caption">Клик по уровню · трекпад · перетаскивание</div>
+          <div class="volume-caption">Слева общая громкость · справа громкость трека (0–500%)</div>
         </div>
 
         <div class="repeat-section">

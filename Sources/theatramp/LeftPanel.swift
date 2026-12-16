@@ -16,6 +16,7 @@ struct LeftPanel: View {
                     nameSection
                     currentTrackInfo
                     Spacer(minLength: 8)
+                    stopFadeSection
                     PlayerSection(player: state.player)
                         .padding(.horizontal, 8)
                     playerOptions
@@ -215,6 +216,41 @@ struct LeftPanel: View {
         .padding(.top, 10)
     }
 
+    /// Общая настройка «Интенсивность затухания (при стопе)» 0–5,
+    /// расположенная по центру над кнопками Play и Stop.
+    private var stopFadeSection: some View {
+        VStack(spacing: 3) {
+            Text("Интенсивность затухания (при стопе)")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .frame(maxWidth: .infinity, alignment: .center)
+            HStack(spacing: 7) {
+                Text("0")
+                    .font(.system(size: 9, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.tertiary)
+                Slider(value: Binding(
+                    get: { state.stopFadeIntensity },
+                    set: { state.setStopFadeIntensity($0) }
+                ), in: 0...5, step: 0.1)
+                .controlSize(.small)
+                .accessibilityLabel("Интенсивность затухания (при стопе)")
+                .accessibilityValue(String(format: "%.1f", state.stopFadeIntensity))
+                Text("5")
+                    .font(.system(size: 9, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.tertiary)
+                Text(String(format: "%.1fx", state.stopFadeIntensity))
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 34, alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
+        .help("Затухание при остановке: 0 — без затухания, 1 — 0,09 с, 5 — 0,45 с. Общее для всех треков")
+    }
+
     private var playerOptions: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
@@ -279,12 +315,37 @@ struct LeftPanel: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            VolumePad(value: Binding(
-                get: { state.volume },
-                set: { state.setVolume($0) }
-            ))
+            GeometryReader { geometry in
+                let spacing: CGFloat = 6
+                let totalWidth = max(geometry.size.width - spacing, 1)
+                HStack(spacing: spacing) {
+                    VolumePad(
+                        value: Binding(
+                            get: { state.volume },
+                            set: { state.setVolume($0) }
+                        ),
+                        scaleMax: 1.0,
+                        accessibilityLabel: "Общая громкость"
+                    )
+                    .frame(width: totalWidth * 0.66, height: padHeight)
+                    VolumePad(
+                        value: Binding(
+                            get: { state.individualVolumeTrack?.gain ?? 1.0 },
+                            set: { value in
+                                guard let target = state.individualVolumeTrack else { return }
+                                state.setIndividualVolume(percent: Int((value * 100).rounded()),
+                                                          for: target.id)
+                            }
+                        ),
+                        scaleMax: PlayerEngine.maxTrackGain,
+                        accessibilityLabel: "Индивидуальная громкость трека",
+                        padEnabled: state.individualVolumeTrack != nil
+                    )
+                    .frame(width: totalWidth * 0.34, height: padHeight)
+                }
+            }
             .frame(height: padHeight)
-            Text("Клик по уровню · трекпад · перетаскивание")
+            Text("Слева общая громкость · справа громкость трека (0–500%)")
                 .font(.system(size: 9))
                 .foregroundStyle(.tertiary)
                 .lineLimit(2)
@@ -384,6 +445,27 @@ struct LeftPanel: View {
         .accessibilityLabel(isStart ? "Затухание в начале" : "Затухание в конце")
     }
 
+    private func repeatUntilStopCheckbox(_ target: Track?) -> some View {
+        let enabled = target?.repeatUntilStop ?? false
+        return Toggle("повторять трек до стопа", isOn: Binding(
+            get: { enabled },
+            set: { value in
+                if let target {
+                    state.setRepeatUntilStop(value, for: target.id)
+                }
+            }
+        ))
+        .toggleStyle(.checkbox)
+        .controlSize(.small)
+        .font(.system(size: 10))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .disabled(target == nil)
+        .help(target.map {
+            "Повторять трек «\($0.title)» по кругу, пока его не остановят"
+        } ?? "Выберите трек, чтобы включить повтор до стопа")
+    }
+
     private var noiseSliderRow: some View {
         let target = state.individualVolumeTrack
         let noiseEnabled = target?.noiseReduction ?? false
@@ -452,6 +534,7 @@ struct LeftPanel: View {
                     Text("").frame(width: 11)
                 }
                 noiseSliderRow
+                repeatUntilStopCheckbox(target)
             }
             VStack(alignment: .leading, spacing: 4) {
                 noiseCheckbox(target)
@@ -487,6 +570,7 @@ struct LeftPanel: View {
                     Text("").frame(width: 9)
                 }
                 noiseSliderRow
+                repeatUntilStopCheckbox(target)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -761,14 +845,26 @@ struct PlayerSection: View {
         return "Остановить трек (\(key))"
     }
 
+    /// Выделен другой трек — кнопка Play запустит его, поэтому показываем «Play».
+    private var selectedIsDifferentFromCurrent: Bool {
+        guard let selected = state.selectedTrack else { return false }
+        return selected.id != state.currentTrackID
+    }
+
+    private var showsPlaying: Bool {
+        player.isPlaying && !selectedIsDifferentFromCurrent
+    }
+
     private var playPauseHelp: String {
-        if player.isPlaying { return "Пауза (\(playPauseKey))" }
+        if showsPlaying { return "Пауза (\(playPauseKey))" }
+        if selectedIsDifferentFromCurrent { return "Запустить выделенный трек (\(playPauseKey))" }
         if player.hasTrack { return "Продолжить (\(playPauseKey))" }
         return "Плей (\(playPauseKey))"
     }
 
     private var playPauseAccessibilityLabel: String {
-        if player.isPlaying { return "Пауза" }
+        if showsPlaying { return "Пауза" }
+        if selectedIsDifferentFromCurrent { return "Запустить выделенный трек" }
         if player.hasTrack { return "Продолжить" }
         return "Плей"
     }
@@ -778,10 +874,10 @@ struct PlayerSection: View {
             TransportSideButton(systemImage: "backward.fill", help: "Предыдущий (⌘←)") {
                 state.previous(manual: true)
             }
-            PlayPauseButton(isPlaying: player.isPlaying,
+            PlayPauseButton(isPlaying: showsPlaying,
                             help: playPauseHelp,
                             accessibilityLabel: playPauseAccessibilityLabel) {
-                state.togglePlayPause()
+                state.playSelectedOrToggle()
             }
             TransportSideButton(systemImage: "stop.fill",
                                 help: stopHelp,

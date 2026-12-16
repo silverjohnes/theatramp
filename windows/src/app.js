@@ -70,14 +70,16 @@ function hideTooltip() {
 // MARK: - VolumePad
 
 class VolumePad {
-  constructor(el, onChange) {
+  constructor(el, onChange, options = {}) {
     this.el = el;
     this.onChange = onChange;
+    this.maxPercent = Number(options.maxPercent) > 0 ? Number(options.maxPercent) : 100;
     this.fill = el.querySelector('.vp-fill');
     this.hoverLine = el.querySelector('.vp-hover-line');
     this.percent = el.querySelector('.vp-percent');
     this.iconEl = el.querySelector('.vp-icon');
     this.value = 0.8;
+    this.enabled = true;
     this.dragging = false;
     this.dragStartY = 0;
     this.dragStartValue = 0;
@@ -87,7 +89,7 @@ class VolumePad {
   bind() {
     const el = this.el;
     el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || !this.enabled) return;
       e.preventDefault();
       el.focus();
       this.hideHover();
@@ -95,19 +97,23 @@ class VolumePad {
       this.dragging = true;
       this.dragStartY = e.clientY;
       this.dragStartValue = frac;
+      this.value = frac;
       this.onChange(frac);
       const onMove = (ev) => {
         if (!this.dragging) return;
         const rect = el.getBoundingClientRect();
         const delta = (this.dragStartY - ev.clientY) / Math.max(rect.height, 1);
-        this.onChange(this.dragStartValue + delta);
+        const next = clamp(this.dragStartValue + delta, 0, 1);
+        this.value = next;
+        this.onChange(next);
       };
       const onUp = (ev) => {
         this.dragging = false;
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         const rect = el.getBoundingClientRect();
-        if (ev.clientX >= rect.left && ev.clientX <= rect.right &&
+        if (this.enabled &&
+            ev.clientX >= rect.left && ev.clientX <= rect.right &&
             ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
           this.updateHover(ev);
         } else {
@@ -119,7 +125,7 @@ class VolumePad {
     });
 
     el.addEventListener('pointermove', (e) => {
-      if (this.dragging) return;
+      if (this.dragging || !this.enabled) return;
       this.updateHover(e);
     });
 
@@ -128,21 +134,29 @@ class VolumePad {
     });
 
     el.addEventListener('wheel', (e) => {
+      if (!this.enabled) return;
       e.preventDefault();
       const delta = e.deltaMode === 1 ? -e.deltaY * 0.04 : -e.deltaY * 0.0009;
       if (delta === 0) return;
-      this.onChange(this.value + delta);
+      const next = clamp(this.value + delta, 0, 1);
+      this.value = next;
+      this.onChange(next);
     }, { passive: false });
 
     el.addEventListener('keydown', (e) => {
+      if (!this.enabled) return;
       if (e.key === 'ArrowUp') {
         e.preventDefault();
         e.stopPropagation();
-        this.onChange(this.value + 0.05);
+        const next = clamp(this.value + 0.05, 0, 1);
+        this.value = next;
+        this.onChange(next);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         e.stopPropagation();
-        this.onChange(this.value - 0.05);
+        const next = clamp(this.value - 0.05, 0, 1);
+        this.value = next;
+        this.onChange(next);
       }
     });
   }
@@ -157,7 +171,7 @@ class VolumePad {
     const frac = this.fractionFromEvent(e);
     this.hoverLine.style.display = 'block';
     this.hoverLine.style.top = `${(1 - frac) * 100}%`;
-    showTooltip(`${Math.round(frac * 100)}%`, e.clientX, e.clientY);
+    showTooltip(`${Math.round(frac * this.maxPercent)}%`, e.clientX, e.clientY);
   }
 
   hideHover() {
@@ -165,14 +179,35 @@ class VolumePad {
     hideTooltip();
   }
 
+  setEnabled(enabled) {
+    const next = !!enabled;
+    if (next === this.enabled) return;
+    this.enabled = next;
+    this.el.classList.toggle('disabled', !next);
+    this.el.setAttribute('aria-disabled', next ? 'false' : 'true');
+    if (!next) {
+      this.dragging = false;
+      this.hideHover();
+    }
+    this.update(this.value);
+  }
+
   update(value) {
     const v = clamp(Number(value) || 0, 0, 1);
     this.value = v;
+    if (!this.enabled) {
+      this.fill.style.height = '0%';
+      this.percent.textContent = '—';
+      this.iconEl.innerHTML = icon('speakerSlash', 16);
+      this.el.setAttribute('aria-valuenow', '0');
+      this.el.setAttribute('aria-valuetext', '—');
+      return;
+    }
     this.fill.style.height = `${v * 100}%`;
-    this.percent.textContent = `${Math.round(v * 100)}%`;
+    this.percent.textContent = `${Math.round(v * this.maxPercent)}%`;
     this.iconEl.innerHTML = icon(v > 0 ? 'speaker' : 'speakerSlash', 16);
     this.el.setAttribute('aria-valuenow', String(v));
-    this.el.setAttribute('aria-valuetext', `${Math.round(v * 100)}%`);
+    this.el.setAttribute('aria-valuetext', `${Math.round(v * this.maxPercent)}%`);
   }
 }
 
@@ -345,6 +380,7 @@ let selectionAnchorID = null;
 let modalTrackID = null;
 let renderScheduled = false;
 let volumePad = null;
+let individualVolumePad = null;
 let seekBar = null;
 let splitterDragging = false;
 
@@ -498,15 +534,21 @@ function renderCurrentTrack() {
 }
 
 function renderTransport() {
-  const playing = state.player.isPlaying;
+  const selected = state.selectedTrack;
+  const selectedDifferent = !!(selected && selected.id !== state.currentTrackID);
+  const playing = state.player.isPlaying && !selectedDifferent;
   const playBtn = $('btn-play');
   playBtn.innerHTML = icon(playing ? 'pause' : 'play', 24);
   const playKey = state.hotkeys.playPause ? hotkeyDisplay(state.hotkeys.playPause) : 'Space';
   const hasTrack = !!state.player.hasTrack;
   playBtn.title = playing
     ? `Пауза (${playKey})`
-    : (hasTrack ? `Продолжить (${playKey})` : `Плей (${playKey})`);
-  playBtn.setAttribute('aria-label', playing ? 'Пауза' : (hasTrack ? 'Продолжить' : 'Плей'));
+    : (selectedDifferent
+      ? `Запустить выделенный трек (${playKey})`
+      : (hasTrack ? `Продолжить (${playKey})` : `Плей (${playKey})`));
+  playBtn.setAttribute('aria-label', playing
+    ? 'Пауза'
+    : (selectedDifferent ? 'Запустить выделенный трек' : (hasTrack ? 'Продолжить' : 'Плей')));
 
   const stopKey = state.hotkeys.stop ? hotkeyDisplay(state.hotkeys.stop) : 'S';
   $('btn-stop').title = `Остановить трек (${stopKey})`;
@@ -521,6 +563,20 @@ function renderPlayerOptions() {
   if (stop) stop.checked = !!state.stopAfterCurrentEnabled;
   const next = $('select-next-on-play-checkbox');
   if (next) next.checked = !!state.selectNextOnPlayEnabled;
+}
+
+function renderStopFade() {
+  const slider = $('stop-fade-slider');
+  const value = Math.round((Number(state.stopFadeIntensity) || 0) * 10) / 10;
+  if (slider && document.activeElement !== slider) {
+    slider.value = String(value);
+  }
+  const label = $('stop-fade-value');
+  if (label) label.textContent = `${value.toFixed(1)}x`;
+  if (slider) {
+    slider.title = 'Затухание при остановке: 0 — без затухания, 1 — 0,09 с, 5 — 0,45 с. Общее для всех треков';
+    slider.setAttribute('aria-valuetext', `${value.toFixed(1)}x`);
+  }
 }
 
 function renderOffsets() {
@@ -583,6 +639,17 @@ function renderOffsets() {
       : 'Выберите трек, чтобы задать отступы воспроизведения';
   }
 
+  const repeatCheckbox = $('repeat-until-stop-checkbox');
+  if (repeatCheckbox) {
+    repeatCheckbox.checked = target ? !!target.repeatUntilStop : false;
+    repeatCheckbox.disabled = !enabled;
+    repeatCheckbox.title = target
+      ? `Повторять трек «${target.title}» по кругу, пока его не остановят`
+      : 'Выберите трек, чтобы включить повтор до стопа';
+  }
+  const repeatLabel = $('repeat-until-label');
+  if (repeatLabel) repeatLabel.classList.toggle('disabled', !enabled);
+
   const individualField = $('individual-volume-field');
   const percent = target ? Math.round(target.gain * 100) : null;
   if (document.activeElement !== individualField) {
@@ -606,6 +673,16 @@ function renderVolume() {
   muteBtn.classList.toggle('orange', muted);
 
   volumePad.update(vol);
+
+  if (individualVolumePad) {
+    const target = state.individualVolumeTrack;
+    const enabled = target != null;
+    individualVolumePad.setEnabled(enabled);
+    individualVolumePad.update(enabled ? clamp((Number(target.gain) || 0) / 5, 0, 1) : 0);
+    individualVolumePad.el.title = target
+      ? `Громкость трека «${target.title}» (0–500%) — клик, трекпад или перетаскивание`
+      : 'Выберите трек, чтобы задать индивидуальную громкость';
+  }
 
   for (const btn of document.querySelectorAll('.speed-btn')) {
     const rate = Number(btn.dataset.rate);
@@ -1567,13 +1644,27 @@ function setupIndividualVolumeField() {
 
 function setupUI() {
   volumePad = new VolumePad($('volume-pad'), (value) => state.setVolume(value));
+  individualVolumePad = new VolumePad($('individual-volume-pad'), (fraction) => {
+    const target = state.individualVolumeTrack;
+    if (!target) return;
+    const percent = Math.round(clamp(fraction, 0, 1) * 500);
+    state.setIndividualVolume(percent, target.id);
+  }, { maxPercent: 500 });
+  individualVolumePad.setEnabled(false);
   seekBar = new SeekBar($('seekbar'), state);
 
   $('btn-add-playlist').addEventListener('click', () => state.addPlaylist());
   $('btn-settings').addEventListener('click', () => api.openSettings('hotkeys'));
 
   $('btn-prev').addEventListener('click', () => state.previous(true));
-  $('btn-play').addEventListener('click', () => state.togglePlayPause());
+  $('btn-play').addEventListener('click', () => state.playSelectedOrToggle());
+  $('stop-fade-slider').addEventListener('input', (e) => {
+    state.setStopFadeIntensity(Number(e.target.value));
+  });
+  $('repeat-until-stop-checkbox').addEventListener('change', (e) => {
+    const target = state.individualVolumeTrack;
+    if (target) state.setRepeatUntilStop(e.target.checked, target.id);
+  });
   $('btn-stop').addEventListener('click', () => state.stopPlayback());
   $('btn-next').addEventListener('click', () => state.next(true));
 
@@ -1827,6 +1918,7 @@ function render() {
   renderCurrentTrack();
   renderTransport();
   renderPlayerOptions();
+  renderStopFade();
   renderOffsets();
   renderVolume();
   renderRepeat();

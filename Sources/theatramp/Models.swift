@@ -36,6 +36,8 @@ struct Track: Identifiable, Codable, Hashable {
     var noiseReduction: Bool
     /// Интенсивность шумодава: 0.0...1.0.
     var noiseReductionIntensity: Double
+    /// Повторять этот трек по кругу, пока его не остановят.
+    var repeatUntilStop: Bool
 
     init(id: UUID = UUID(),
          path: String,
@@ -61,7 +63,8 @@ struct Track: Identifiable, Codable, Hashable {
          fadeIn: Bool = false,
          fadeOut: Bool = true,
          noiseReduction: Bool = false,
-         noiseReductionIntensity: Double = 0.5) {
+         noiseReductionIntensity: Double = 0.5,
+         repeatUntilStop: Bool = false) {
         self.id = id
         self.path = path
         self.title = title
@@ -87,12 +90,14 @@ struct Track: Identifiable, Codable, Hashable {
         self.fadeOut = fadeOut
         self.noiseReduction = noiseReduction
         self.noiseReductionIntensity = min(max(noiseReductionIntensity, 0), 1)
+        self.repeatUntilStop = repeatUntilStop
     }
 
     enum CodingKeys: String, CodingKey {
         case id, path, title, artist, album, genre, year, trackNumber, fileName, format
         case duration, bitrate, sampleRate, fileSize, dateAdded, playCount, lastPlayed, comment, gain
         case startOffset, endOffset, fadeIn, fadeOut, noiseReduction, noiseReductionIntensity
+        case repeatUntilStop
     }
 
     init(from decoder: Decoder) throws {
@@ -123,6 +128,7 @@ struct Track: Identifiable, Codable, Hashable {
         noiseReduction = (try? c.decode(Bool.self, forKey: .noiseReduction)) ?? false
         noiseReductionIntensity = min(max(
             (try? c.decode(Double.self, forKey: .noiseReductionIntensity)) ?? 0.5, 0), 1)
+        repeatUntilStop = (try? c.decode(Bool.self, forKey: .repeatUntilStop)) ?? false
     }
 
     /// Абсолютный путь к файлу; относительный путь разрешается от папки state.json.

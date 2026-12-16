@@ -21,6 +21,9 @@ final class AppState: ObservableObject {
 
     static let defaultStopAfterCurrent = true
     static let defaultSelectNextOnPlay = false
+    private static func roundedTenth(_ value: Double) -> Double {
+        (value * 10).rounded() / 10
+    }
     private static let maxUndoSteps = 10
     private static let columnDefaultsVersion = 2
 
@@ -50,6 +53,20 @@ final class AppState: ObservableObject {
     @Published var playNextEnabled: Bool = true
     @Published var stopAfterCurrentEnabled: Bool = AppState.defaultStopAfterCurrent
     @Published var selectNextOnPlayEnabled: Bool = AppState.defaultSelectNextOnPlay
+    /// Общая для всех треков интенсивность затухания при остановке (0...5):
+    /// 0 — без затухания, 1 — 0,09 с, 2 — 0,18 с и т. д.
+    @Published var stopFadeIntensity: Double = 1.0 {
+        didSet {
+            let clamped = Self.roundedTenth(min(max(stopFadeIntensity, 0), 5))
+            if abs(clamped - stopFadeIntensity) > 0.0001 {
+                stopFadeIntensity = clamped
+                return
+            }
+            if abs(player.stopFadeIntensity - clamped) > 0.0001 {
+                player.stopFadeIntensity = clamped
+            }
+        }
+    }
 
     // Интерфейс
     @Published var status: String = ""
@@ -690,14 +707,19 @@ final class AppState: ObservableObject {
     }
 
     func playSelectedOrToggle() {
-        // Пока трек загружен (играет или на паузе), пробел только ставит
-        // паузу или продолжает его — даже если выделен другой трек.
-        if player.hasTrack {
-            togglePlayPause()
+        // Пробел и кнопка Play всегда запускают выделенный трек:
+        // если выделен другой трек — начинаем его, даже если текущий на паузе;
+        // если выделен текущий — переключаем паузу/воспроизведение.
+        if let track = selectedTrack {
+            if currentTrackID == track.id, player.hasTrack {
+                togglePlayPause()
+            } else {
+                play(track: track)
+            }
             return
         }
-        if let track = selectedTrack {
-            play(track: track)
+        if player.hasTrack {
+            togglePlayPause()
         } else if let first = currentPlaylist?.tracks.first {
             play(track: first)
         }
@@ -898,6 +920,31 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Индивидуальная галочка «повторять трек до стопа».
+    func setRepeatUntilStop(_ enabled: Bool, for trackID: UUID) {
+        if let existing = track(id: trackID), existing.repeatUntilStop == enabled {
+            return
+        }
+        pushUndo(coalescing: "repeat-until-stop-\(trackID)")
+        var found = false
+        for pi in playlists.indices {
+            for ti in playlists[pi].tracks.indices where playlists[pi].tracks[ti].id == trackID {
+                playlists[pi].tracks[ti].repeatUntilStop = enabled
+                found = true
+            }
+        }
+        if found, let target = track(id: trackID) {
+            status = "Повтор трека «\(target.title)» до стопа: \(enabled ? "вкл" : "выкл")"
+        }
+    }
+
+    /// Общая настройка интенсивности затухания при остановке (0...5).
+    func setStopFadeIntensity(_ value: Double) {
+        let clamped = Self.roundedTenth(min(max(value, 0), 5))
+        guard abs(clamped - stopFadeIntensity) > 0.0001 else { return }
+        stopFadeIntensity = clamped
+    }
+
     func togglePlayPause() {
         guard player.hasTrack else {
             playSelectedOrToggle()
@@ -1002,6 +1049,10 @@ final class AppState: ObservableObject {
     }
 
     private func trackDidFinish() {
+        if let current = currentTrack, current.repeatUntilStop {
+            replayCurrent()
+            return
+        }
         if repeatMode == .one {
             replayCurrent()
             return
@@ -1243,6 +1294,7 @@ final class AppState: ObservableObject {
         var playNext: Bool?
         var stopAfterCurrent: Bool?
         var selectNextOnPlay: Bool?
+        var stopFadeIntensity: Double?
         var groupMode: GroupMode
         var visibleColumns: [String]
         var columnOrder: [String]?
@@ -1421,6 +1473,8 @@ final class AppState: ObservableObject {
         playNextEnabled = saved.playNext ?? true
         stopAfterCurrentEnabled = saved.stopAfterCurrent ?? Self.defaultStopAfterCurrent
         selectNextOnPlayEnabled = saved.selectNextOnPlay ?? Self.defaultSelectNextOnPlay
+        stopFadeIntensity = Self.roundedTenth(min(max(saved.stopFadeIntensity ?? 1.0, 0), 5))
+        player.stopFadeIntensity = stopFadeIntensity
         groupMode = saved.groupMode
         if (saved.columnDefaultsVersion ?? 1) < Self.columnDefaultsVersion {
             // Однократно применяем новый набор столбцов по умолчанию.
@@ -1477,6 +1531,7 @@ final class AppState: ObservableObject {
             playNext: playNextEnabled,
             stopAfterCurrent: stopAfterCurrentEnabled,
             selectNextOnPlay: selectNextOnPlayEnabled,
+            stopFadeIntensity: stopFadeIntensity,
             groupMode: groupMode,
             visibleColumns: Array(visibleColumns),
             columnOrder: orderedVisibleColumns,

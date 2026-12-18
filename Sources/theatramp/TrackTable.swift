@@ -229,7 +229,7 @@ final class TheatrampTableView: NSTableView {
             self?.onPlayRow?(row)
         })
         menu.addItem(ActionMenuItem(title: "Остановить трек", hotkey: .stop) { [weak appState] in
-            appState?.stopPlayback()
+            appState?.stopFromUserAction()
         })
         menu.addItem(ActionMenuItem(title: "Редактировать комментарий…", hotkey: .editComment) { [weak self] in
             self?.onCommentRow?(row)

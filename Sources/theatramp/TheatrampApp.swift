@@ -39,7 +39,7 @@ struct TheatrampApp: App {
 
             CommandMenu("Воспроизведение") {
                 Button("Пауза / продолжить") { state.playSelectedOrToggle() }
-                Button("Остановить трек (\(hotkeys.hotkeys[.stop]?.display ?? "S"))") { state.stopPlayback() }
+                Button("Остановить трек (\(hotkeys.hotkeys[.stop]?.display ?? "S"))") { state.stopFromUserAction() }
                 Button("Следующий трек") { state.next(manual: true) }
                 Button("Предыдущий трек") { state.previous(manual: true) }
                 Divider()

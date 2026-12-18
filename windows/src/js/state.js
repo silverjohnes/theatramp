@@ -1216,7 +1216,9 @@ export class AppState {
     this.notify();
   }
 
-  handleStopKey() {
+  // Остановка по действию пользователя: кнопка Стоп, клавиша S,
+  // пункт меню и медиаклавиша используют этот же путь.
+  stopFromUserAction() {
     this.stopPlayback();
     this.status = 'Остановлено';
     this.notify();
@@ -1487,7 +1489,7 @@ export class AppState {
   handleHotkey(action) {
     switch (action) {
       case 'playPause': this.playSelectedOrToggle(); break;
-      case 'stop': this.handleStopKey(); break;
+      case 'stop': this.stopFromUserAction(); break;
       case 'nextTrack': this.next(true); break;
       case 'previousTrack': this.previous(true); break;
       case 'volumeUp': this.setVolume(this.volume + 0.05); break;

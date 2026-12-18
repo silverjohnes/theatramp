@@ -883,7 +883,7 @@ struct PlayerSection: View {
                                 help: stopHelp,
                                 diameter: 34,
                                 iconSize: 13) {
-                state.stopPlayback()
+                state.stopFromUserAction()
             }
             TransportSideButton(systemImage: "forward.fill", help: "Следующий (⌘→)") {
                 state.next(manual: true)

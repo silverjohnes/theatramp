@@ -730,6 +730,23 @@ enum SelfTest {
                     && !AppState.shared.player.hasTrack
                     && AppState.shared.status == "Остановлено",
                   "S останавливает и сбрасывает текущий трек")
+            // Кнопка Стоп (и меню/медиаклавиша) должны идти тем же путём, что и S.
+            AppState.shared.status = ""
+            AppState.shared.selection = [first.id]
+            AppState.shared.playSelectedOrToggle()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            check(AppState.shared.currentTrackID == first.id && AppState.shared.player.isPlaying,
+                  "перед проверкой кнопки Стоп трек снова запущен")
+            AppState.shared.stopFromUserAction()
+            waitUntil = Date().addingTimeInterval(1.2)
+            while Date() < waitUntil && (AppState.shared.player.hasTrack || AppState.shared.player.isPlaying) {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            check(AppState.shared.currentTrackID == nil
+                    && !AppState.shared.player.hasTrack
+                    && !AppState.shared.player.isPlaying
+                    && AppState.shared.status == "Остановлено",
+                  "кнопка Стоп останавливает трек и показывает статус как S")
             AppState.shared.stopPlayback()
             AppState.shared.playlists = savedPlaylists
             AppState.shared.currentPlaylistID = savedPlaylistID

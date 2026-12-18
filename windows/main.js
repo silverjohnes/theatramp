@@ -47,7 +47,7 @@ const MIME_TYPES = {
 
 const APP_TITLE = 'Театральный проигрыватель';
 const APP_VERSION = '0.1';
-const BUILD_NUMBER = '87';
+const BUILD_NUMBER = '88';
 
 const AUDIO_EXTENSIONS = [
   'mp3', 'm4a', 'm4b', 'aac', 'alac', 'flac', 'wav', 'wave',

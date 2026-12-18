@@ -1468,7 +1468,7 @@ function showTrackMenu(track, x, y) {
     },
     {
       label: `Остановить трек (${stopKey})`,
-      action: () => state.handleStopKey(),
+      action: () => state.stopFromUserAction(),
     },
     {
       label: 'Редактировать комментарий…',
@@ -1665,7 +1665,7 @@ function setupUI() {
     const target = state.individualVolumeTrack;
     if (target) state.setRepeatUntilStop(e.target.checked, target.id);
   });
-  $('btn-stop').addEventListener('click', () => state.stopPlayback());
+  $('btn-stop').addEventListener('click', () => state.stopFromUserAction());
   $('btn-next').addEventListener('click', () => state.next(true));
 
   $('btn-vol-down').addEventListener('click', () => state.setVolume(state.volume - 0.06));
@@ -1953,7 +1953,7 @@ function handleMenuAction(action) {
     case 'addFolder': state.openFolderPanel(); break;
     case 'newPlaylist': state.addPlaylist(); break;
     case 'playPause': state.playSelectedOrToggle(); break;
-    case 'stop': state.stopPlayback(); break;
+    case 'stop': state.stopFromUserAction(); break;
     case 'nextTrack': state.next(true); break;
     case 'previousTrack': state.previous(true); break;
     case 'seekForward': state.seekBy(5); break;
@@ -1976,7 +1976,7 @@ function handleMediaKey(action) {
     case 'pause': state.pausePlayback(); break;
     case 'nextTrack': state.next(true); break;
     case 'previousTrack': state.previous(true); break;
-    case 'stop': state.stopPlayback(); break;
+    case 'stop': state.stopFromUserAction(); break;
     default: break;
   }
 }

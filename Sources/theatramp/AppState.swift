@@ -980,8 +980,9 @@ final class AppState: ObservableObject {
         updateNowPlaying()
     }
 
-    /// Нажатие клавиши остановки сразу останавливает воспроизведение.
-    func handleStopKey() {
+    /// Остановка по действию пользователя: кнопка Стоп, клавиша S,
+    /// пункт меню или медиаклавиша. Все они проходят один и тот же путь.
+    func stopFromUserAction() {
         stopPlayback()
         status = "Остановлено"
     }
@@ -1229,7 +1230,7 @@ final class AppState: ObservableObject {
     func handleHotkey(_ action: HotkeyAction) -> Bool {
         switch action {
         case .playPause: playSelectedOrToggle()
-        case .stop: handleStopKey()
+        case .stop: stopFromUserAction()
         case .nextTrack: next(manual: true)
         case .previousTrack: previous(manual: true)
         case .volumeUp: setVolume(volume + 0.05)

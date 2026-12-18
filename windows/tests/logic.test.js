@@ -756,6 +756,27 @@ function samplePlaylist() {
     assert.strictEqual(st.stopPressTracker, undefined);
   });
 
+  await test('кнопка Стоп, меню и медиаклавиша используют то же действие, что и S', async () => {
+    const st = await stateFromSaved(savedState());
+    const calls = [];
+    st.player = {
+      hasTrack: true,
+      isPlaying: true,
+      stop() { calls.push('stop'); this.hasTrack = false; this.isPlaying = false; },
+    };
+    st.currentTrackID = 't1';
+    st.status = '';
+    st.stopFromUserAction();
+    assert.deepStrictEqual(calls, ['stop']);
+    assert.strictEqual(st.currentTrackID, null);
+    assert.strictEqual(st.status, 'Остановлено');
+    const appSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+    assert.ok(appSource.includes("$('btn-stop').addEventListener('click', () => state.stopFromUserAction())"),
+      'кнопка btn-stop должна вызывать stopFromUserAction');
+    assert.ok(!/case 'stop': state\.stopPlayback\(\)/.test(appSource),
+      'меню и медиаклавиша stop должны вызывать stopFromUserAction');
+  });
+
   await test('Space всегда запускает выделенный трек, пауза/продолжение — для выделенного текущего', async () => {
     const st = await stateFromSaved(savedState());
     const calls = [];

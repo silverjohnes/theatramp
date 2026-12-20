@@ -371,6 +371,51 @@ enum Row: Equatable {
     case track(index: Int)
 }
 
+// MARK: - Сортировка
+
+/// Сравнение треков для сортировки таблицы. Строковые значения сравниваются
+/// «натурально»: числа внутри имён файлов («2» и «10», «1.1» и «1.2»)
+/// учитываются как числа, а не как последовательность цифр.
+enum TrackSorting {
+    static func naturalCompare(_ lhs: String, _ rhs: String) -> ComparisonResult {
+        let a = lhs.precomposedStringWithCanonicalMapping
+        let b = rhs.precomposedStringWithCanonicalMapping
+        return a.localizedStandardCompare(b)
+    }
+
+    static func compare(_ a: Track, _ b: Track, columnID: String) -> ComparisonResult {
+        switch columnID {
+        case "duration":
+            return compareValues(a.duration, b.duration)
+        case "bitrate":
+            return compareValues(a.bitrate, b.bitrate)
+        case "sampleRate":
+            return compareValues(a.sampleRate, b.sampleRate)
+        case "size":
+            return compareValues(a.fileSize, b.fileSize)
+        case "playCount":
+            return compareValues(a.playCount, b.playCount)
+        case "dateAdded":
+            return compareValues(a.dateAdded, b.dateAdded)
+        case "lastPlayed":
+            switch (a.lastPlayed, b.lastPlayed) {
+            case let (x?, y?): return compareValues(x, y)
+            case (nil, nil): return .orderedSame
+            case (nil, _): return .orderedDescending
+            case (_, nil): return .orderedAscending
+            }
+        default:
+            return naturalCompare(a.value(for: columnID), b.value(for: columnID))
+        }
+    }
+
+    private static func compareValues<T: Comparable>(_ lhs: T, _ rhs: T) -> ComparisonResult {
+        if lhs < rhs { return .orderedAscending }
+        if rhs < lhs { return .orderedDescending }
+        return .orderedSame
+    }
+}
+
 // MARK: - Форматирование
 
 enum Format {

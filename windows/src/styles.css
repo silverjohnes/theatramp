@@ -1076,6 +1076,10 @@ button {
   background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 
+.toolbar-icon-btn.accent {
+  color: var(--accent);
+}
+
 .toolbar-icon-btn:disabled {
   opacity: 0.32;
 }
@@ -1232,6 +1236,20 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   border-right: 1px solid color-mix(in srgb, var(--separator) 55%, transparent);
+  cursor: pointer;
+}
+
+.tt-header-cell.sorted {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tt-header-cell .sort-arrow {
+  margin-left: 4px;
+  font-size: 8px;
+  line-height: 1;
+  color: var(--accent);
+  flex: none;
 }
 
 .tt-header-cell.align-right {

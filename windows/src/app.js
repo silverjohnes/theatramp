@@ -403,6 +403,7 @@ function initStaticIcons() {
   $('btn-edit-tag').innerHTML = icon('tag', 15);
   $('search-icon').innerHTML = icon('search', 13);
   $('btn-clear-search').innerHTML = icon('xCircle', 13);
+  $('btn-sort-menu').innerHTML = icon('sort', 15);
   $('btn-columns-menu').innerHTML = icon('table', 15);
   $('empty-icon').innerHTML = icon('musicList', 40);
 }
@@ -767,6 +768,13 @@ function renderToolbar() {
   groupBtn.innerHTML = `${icon('group', 14)}<span class="menu-label"></span>`;
   groupBtn.querySelector('.menu-label').textContent = label;
   groupBtn.title = 'Группировка списка';
+
+  const sortBtn = $('btn-sort-menu');
+  const activeSort = state.sortColumn ? COLUMN_BY_ID[state.sortColumn] : null;
+  sortBtn.classList.toggle('accent', !!activeSort);
+  sortBtn.title = activeSort
+    ? `Сортировка: ${activeSort.title} ${state.sortAscending ? '↑' : '↓'} (клик по заголовку меняет направление)`
+    : 'Сортировка списка (или клик по заголовку столбца)';
 }
 
 function renderFooter() {
@@ -786,6 +794,8 @@ function computeTableSignature() {
     state.search,
     state.groupMode,
     [...state.collapsedGroups].sort().join(','),
+    state.sortColumn || '',
+    state.sortAscending ? '1' : '0',
     state.currentTrackID,
     state.orderedVisibleColumns.join(','),
     JSON.stringify(state.columnWidths),
@@ -828,7 +838,22 @@ function renderTable(force = false) {
     cell.className = `tt-header-cell align-${spec.align}`;
     cell.dataset.col = id;
     cell.style.width = `${state.columnWidths[id] ?? spec.width}px`;
+    cell.classList.add('sortable');
     cell.textContent = spec.title;
+    const isSorted = state.sortColumn === id;
+    if (isSorted) {
+      cell.classList.add('sorted');
+      const arrow = document.createElement('span');
+      arrow.className = 'sort-arrow';
+      arrow.textContent = state.sortAscending ? '▲' : '▼';
+      cell.appendChild(arrow);
+    }
+    cell.setAttribute('aria-sort',
+      isSorted ? (state.sortAscending ? 'ascending' : 'descending') : 'none');
+    cell.addEventListener('click', (e) => {
+      if (e.target.closest('.resizer')) return;
+      state.toggleSort(id);
+    });
     cell.draggable = true;
 
     const resizer = document.createElement('span');
@@ -1519,6 +1544,40 @@ function openGroupMenu(x, y) {
   })), x, y);
 }
 
+function openSortMenu(x, y) {
+  const items = [{ label: 'Сортировка', disabled: true }, { separator: true }];
+  for (const spec of COLUMN_SPECS) {
+    const active = state.sortColumn === spec.id;
+    items.push({
+      label: active
+        ? `${spec.title} ${state.sortAscending ? '↑' : '↓'}`
+        : spec.title,
+      checked: active,
+      action: () => state.toggleSort(spec.id),
+    });
+  }
+  items.push({ separator: true });
+  items.push({
+    label: 'По возрастанию',
+    disabled: !state.sortColumn,
+    checked: !!state.sortColumn && state.sortAscending,
+    action: () => state.setSortAscending(true),
+  });
+  items.push({
+    label: 'По убыванию',
+    disabled: !state.sortColumn,
+    checked: !!state.sortColumn && !state.sortAscending,
+    action: () => state.setSortAscending(false),
+  });
+  items.push({ separator: true });
+  items.push({
+    label: 'Сбросить сортировку',
+    disabled: !state.sortColumn,
+    action: () => state.clearSort(),
+  });
+  showContextMenu(items, x, y);
+}
+
 function openColumnsMenu(x, y) {
   const items = [{ label: 'Столбцы', disabled: true }, { separator: true }];
   for (const spec of COLUMN_SPECS) {
@@ -1699,6 +1758,10 @@ function setupUI() {
   $('btn-group-menu').addEventListener('click', (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     openGroupMenu(rect.left, rect.bottom + 3);
+  });
+  $('btn-sort-menu').addEventListener('click', (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    openSortMenu(rect.right - 210, rect.bottom + 3);
   });
   $('btn-columns-menu').addEventListener('click', (e) => {
     const rect = e.currentTarget.getBoundingClientRect();

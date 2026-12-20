@@ -226,6 +226,16 @@ export function trackGroupTitle(title) {
   return '#';
 }
 
+const naturalCollator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
+
+/// Натуральное сравнение строк: числа внутри имён файлов («2» и «10»,
+/// «1.1» и «1.2») сравниваются как числа, а не как последовательность цифр.
+export function naturalCompare(lhs, rhs) {
+  const a = String(lhs ?? '').normalize('NFC');
+  const b = String(rhs ?? '').normalize('NFC');
+  return naturalCollator.compare(a, b);
+}
+
 export function displayValue(track, columnID) {
   switch (columnID) {
     case 'title': return track.title || '';

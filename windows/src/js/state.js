@@ -1,5 +1,5 @@
 // Порт AppState.swift: состояние, плейлисты, импорт, воспроизведение, сохранение, экспорт.
-import { Format, folderName, baseName, baseNameNoExt, displayValue, sanitizeComment, trackGroupTitle, COLUMN_SPECS, COLUMN_BY_ID, DEFAULT_COLUMN_ORDER, DEFAULT_VISIBLE_COLUMNS, GROUP_MODES, COLUMN_DEFAULTS_VERSION } from './format.js';
+import { Format, folderName, baseName, baseNameNoExt, displayValue, sanitizeComment, trackGroupTitle, naturalCompare, COLUMN_SPECS, COLUMN_BY_ID, DEFAULT_COLUMN_ORDER, DEFAULT_VISIBLE_COLUMNS, GROUP_MODES, COLUMN_DEFAULTS_VERSION } from './format.js';
 import { exportPlaylist, EXPORT_FORMATS } from './exporter.js';
 import { PlayerEngine } from './audio.js';
 import { defaultHotkeys, normalizeHotkeys } from './hotkeys.js';
@@ -91,6 +91,45 @@ function playlistMoveTracks(playlist, ids, targetIndex) {
 }
 
 const groupCollator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
+
+const NUMERIC_SORT_COLUMNS = {
+  duration: 'duration',
+  bitrate: 'bitrate',
+  sampleRate: 'sampleRate',
+  size: 'fileSize',
+  playCount: 'playCount',
+};
+
+function parseSortTimestamp(value) {
+  if (value == null || value === '') return null;
+  const time = value instanceof Date ? value.getTime() : Date.parse(value);
+  return Number.isFinite(time) ? time : null;
+}
+
+function compareNumbers(a, b) {
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+/// Сравнение треков по столбцу для сортировки таблицы.
+export function compareTracks(a, b, columnID) {
+  if (NUMERIC_SORT_COLUMNS[columnID]) {
+    const field = NUMERIC_SORT_COLUMNS[columnID];
+    return compareNumbers(Number(a[field]) || 0, Number(b[field]) || 0);
+  }
+  if (columnID === 'dateAdded') {
+    return compareNumbers(parseSortTimestamp(a.dateAdded) ?? 0,
+      parseSortTimestamp(b.dateAdded) ?? 0);
+  }
+  if (columnID === 'lastPlayed') {
+    const ta = parseSortTimestamp(a.lastPlayed);
+    const tb = parseSortTimestamp(b.lastPlayed);
+    if (ta == null && tb == null) return 0;
+    if (ta == null) return 1;
+    if (tb == null) return -1;
+    return compareNumbers(ta, tb);
+  }
+  return naturalCompare(displayValue(a, columnID), displayValue(b, columnID));
+}
 const MAX_UNDO_STEPS = 10;
 const UNDO_COALESCE_MS = 1000;
 
@@ -113,6 +152,8 @@ export class AppState {
     this.columnOrder = [...DEFAULT_COLUMN_ORDER];
     this.columnWidths = {};
     this.collapsedGroups = new Set();
+    this.sortColumn = null;
+    this.sortAscending = true;
 
     this.currentTrackID = null;
     this.volume = 0.8;
@@ -248,6 +289,10 @@ export class AppState {
       }
       this.columnWidths = saved.columnWidths && typeof saved.columnWidths === 'object' ? { ...saved.columnWidths } : {};
       this.collapsedGroups = new Set(Array.isArray(saved.collapsedGroups) ? saved.collapsedGroups : []);
+      this.sortColumn = typeof saved.sortColumn === 'string' && COLUMN_BY_ID[saved.sortColumn]
+        ? saved.sortColumn
+        : null;
+      this.sortAscending = saved.sortAscending == null ? true : !!saved.sortAscending;
       this.currentTrackID = saved.currentTrackID || null;
       this.savedCurrentTime = Number.isFinite(Number(saved.currentTime)) ? Number(saved.currentTime) : 0;
     }
@@ -507,7 +552,8 @@ export class AppState {
   rows() {
     const playlist = this.currentPlaylist;
     if (!playlist) return [];
-    const indices = playlist.tracks.map((_, i) => i).filter((i) => this.matches(playlist.tracks[i]));
+    const matching = playlist.tracks.map((_, i) => i).filter((i) => this.matches(playlist.tracks[i]));
+    const indices = this.sortIndices(matching, playlist.tracks);
     if (this.groupMode === 'none') {
       return indices.map((index) => ({ type: 'track', index }));
     }
@@ -543,6 +589,25 @@ export class AppState {
       }
     }
     return result;
+  }
+
+  /// Сортирует индексы треков по выбранному столбцу. При равенстве
+  /// сохраняется исходный порядок плейлиста.
+  sortIndices(indices, tracks) {
+    if (!this.sortColumn) return indices;
+    const columnID = this.sortColumn;
+    const direction = this.sortAscending ? 1 : -1;
+    return indices.slice().sort((i, j) => {
+      const result = compareTracks(tracks[i], tracks[j], columnID);
+      if (result === 0) return i - j;
+      return result * direction;
+    });
+  }
+
+  /// Порядок воспроизведения «следующий/предыдущий» с учётом сортировки:
+  /// треки идут в том же порядке, в котором показаны в таблице.
+  playbackOrderIndices(tracks) {
+    return this.sortIndices(tracks.map((_, i) => i), tracks);
   }
 
   playlistIndexForDisplayRow(row, rows) {
@@ -648,6 +713,49 @@ export class AppState {
   resetColumns() {
     this.visibleColumns = new Set(DEFAULT_VISIBLE_COLUMNS);
     this.columnOrder = [...DEFAULT_COLUMN_ORDER];
+    this.notify();
+  }
+
+  // MARK: - Сортировка
+
+  get sortColumnTitle() {
+    return this.sortColumn && COLUMN_BY_ID[this.sortColumn]
+      ? COLUMN_BY_ID[this.sortColumn].title
+      : null;
+  }
+
+  /// Клик по заголовку столбца или выбор столбца в кнопке сортировки:
+  /// новый столбец — по возрастанию, повторный клик меняет направление.
+  toggleSort(columnID) {
+    if (!COLUMN_BY_ID[columnID]) return;
+    if (this.sortColumn === columnID) {
+      this.sortAscending = !this.sortAscending;
+    } else {
+      this.sortColumn = columnID;
+      this.sortAscending = true;
+    }
+    this.notify();
+  }
+
+  setSort(columnID, ascending = true) {
+    if (!COLUMN_BY_ID[columnID]) return;
+    if (this.sortColumn === columnID && this.sortAscending === !!ascending) return;
+    this.sortColumn = columnID;
+    this.sortAscending = !!ascending;
+    this.notify();
+  }
+
+  setSortAscending(ascending) {
+    const next = !!ascending;
+    if (!this.sortColumn || this.sortAscending === next) return;
+    this.sortAscending = next;
+    this.notify();
+  }
+
+  clearSort() {
+    if (!this.sortColumn) return;
+    this.sortColumn = null;
+    this.sortAscending = true;
     this.notify();
   }
 
@@ -876,8 +984,10 @@ export class AppState {
     if (this.player.hasTrack) {
       this.togglePlayPause();
     } else {
-      const first = this.currentPlaylist?.tracks[0];
-      if (first) this.play(first);
+      const playlist = this.currentPlaylist;
+      if (!playlist) return;
+      const order = this.playbackOrderIndices(playlist.tracks);
+      if (order.length) this.play(playlist.tracks[order[0]]);
     }
   }
 
@@ -1231,24 +1341,26 @@ export class AppState {
       this.replayCurrent();
       return;
     }
+    const order = this.playbackOrderIndices(playlist.tracks);
+    if (!order.length) return;
     const currentID = this.currentTrackID;
-    const index = playlist.tracks.findIndex((t) => t.id === currentID);
-    if (index < 0) {
-      this.play(playlist.tracks[0]);
+    const position = order.findIndex((i) => playlist.tracks[i].id === currentID);
+    if (position < 0) {
+      this.play(playlist.tracks[order[0]]);
       return;
     }
-    let nextIndex = null;
-    if (this.shuffle && playlist.tracks.length > 1) {
-      let candidate = index;
-      while (candidate === index) candidate = Math.floor(Math.random() * playlist.tracks.length);
-      nextIndex = candidate;
-    } else if (index + 1 < playlist.tracks.length) {
-      nextIndex = index + 1;
+    let nextPosition = null;
+    if (this.shuffle && order.length > 1) {
+      let candidate = position;
+      while (candidate === position) candidate = Math.floor(Math.random() * order.length);
+      nextPosition = candidate;
+    } else if (position + 1 < order.length) {
+      nextPosition = position + 1;
     } else if (manual || this.repeatMode === 'all') {
-      nextIndex = 0;
+      nextPosition = 0;
     }
-    if (nextIndex != null) {
-      this.play(playlist.tracks[nextIndex]);
+    if (nextPosition != null) {
+      this.play(playlist.tracks[order[nextPosition]]);
     } else {
       this.stopPlayback();
     }
@@ -1262,16 +1374,18 @@ export class AppState {
       this.notify();
       return;
     }
+    const order = this.playbackOrderIndices(playlist.tracks);
+    if (!order.length) return;
     const currentID = this.currentTrackID;
-    const index = playlist.tracks.findIndex((t) => t.id === currentID);
-    if (index < 0) {
-      this.play(playlist.tracks[0]);
+    const position = order.findIndex((i) => playlist.tracks[i].id === currentID);
+    if (position < 0) {
+      this.play(playlist.tracks[order[0]]);
       return;
     }
-    if (index > 0) {
-      this.play(playlist.tracks[index - 1]);
+    if (position > 0) {
+      this.play(playlist.tracks[order[position - 1]]);
     } else if (this.repeatMode === 'all' || manual) {
-      this.play(playlist.tracks[playlist.tracks.length - 1]);
+      this.play(playlist.tracks[order[order.length - 1]]);
     } else {
       this.player.seek(0);
       this.notify();
@@ -1556,6 +1670,8 @@ export class AppState {
       columnWidths: this.columnWidths,
       columnDefaultsVersion: COLUMN_DEFAULTS_VERSION,
       collapsedGroups: [...this.collapsedGroups],
+      sortColumn: this.sortColumn,
+      sortAscending: this.sortAscending,
       currentTrackID: this.currentTrackID,
       currentTime: this.player.currentTime,
     };

@@ -44,6 +44,9 @@ final class AppState: ObservableObject {
     @Published var columnOrder: [String] = ColumnSpec.defaultOrder
     @Published var columnWidths: [String: Double] = [:]
     @Published var collapsedGroups: Set<String> = []
+    /// Столбец активной сортировки таблицы (nil — исходный порядок плейлиста).
+    @Published var sortColumnID: String? = nil
+    @Published var sortAscending: Bool = true
 
     // Воспроизведение
     @Published private(set) var currentTrackID: UUID?
@@ -365,7 +368,8 @@ final class AppState: ObservableObject {
 
     func rows() -> [Row] {
         guard let playlist = currentPlaylist else { return [] }
-        let indices = playlist.tracks.indices.filter { matches(playlist.tracks[$0]) }
+        let matching = playlist.tracks.indices.filter { matches(playlist.tracks[$0]) }
+        let indices = sortedIndices(matching, tracks: playlist.tracks)
         guard groupMode != .none else {
             return indices.map { Row.track(index: $0) }
         }
@@ -398,6 +402,26 @@ final class AppState: ObservableObject {
             }
         }
         return result
+    }
+
+    /// Сортирует индексы треков по выбранному столбцу. При равенстве
+    /// сохраняется исходный порядок плейлиста.
+    private func sortedIndices(_ indices: [Int], tracks: [Track]) -> [Int] {
+        guard let columnID = sortColumnID, !columnID.isEmpty else { return indices }
+        let ascending = sortAscending
+        return indices.sorted { lhs, rhs in
+            let result = TrackSorting.compare(tracks[lhs], tracks[rhs], columnID: columnID)
+            if result == .orderedSame { return lhs < rhs }
+            return ascending
+                ? result == .orderedAscending
+                : result == .orderedDescending
+        }
+    }
+
+    /// Порядок воспроизведения «следующий/предыдущий» с учётом сортировки:
+    /// треки идут в том же порядке, в котором показаны в таблице.
+    func playbackOrderIndices(in tracks: [Track]) -> [Int] {
+        sortedIndices(Array(tracks.indices), tracks: tracks)
     }
 
     func playlistIndex(forDisplayRow row: Int, rows: [Row]) -> Int {
@@ -509,6 +533,43 @@ final class AppState: ObservableObject {
         let clamped = max(50, width)
         guard abs((columnWidths[id] ?? 0) - clamped) > 0.5 else { return }
         columnWidths[id] = clamped
+    }
+
+    // MARK: - Сортировка
+
+    var sortColumnTitle: String? {
+        guard let id = sortColumnID else { return nil }
+        return ColumnSpec.spec(id)?.title
+    }
+
+    /// Клик по заголовку столбца или выбор столбца в кнопке сортировки:
+    /// новый столбец — по возрастанию, повторный клик меняет направление.
+    func toggleSort(columnID: String) {
+        guard ColumnSpec.spec(columnID) != nil else { return }
+        if sortColumnID == columnID {
+            sortAscending.toggle()
+        } else {
+            sortColumnID = columnID
+            sortAscending = true
+        }
+    }
+
+    func setSort(columnID: String, ascending: Bool) {
+        guard ColumnSpec.spec(columnID) != nil else { return }
+        if sortColumnID == columnID && sortAscending == ascending { return }
+        sortColumnID = columnID
+        sortAscending = ascending
+    }
+
+    func setSortAscending(_ ascending: Bool) {
+        guard sortColumnID != nil, sortAscending != ascending else { return }
+        sortAscending = ascending
+    }
+
+    func clearSort() {
+        guard sortColumnID != nil else { return }
+        sortColumnID = nil
+        sortAscending = true
     }
 
     func resetColumns() {
@@ -720,8 +781,9 @@ final class AppState: ObservableObject {
         }
         if player.hasTrack {
             togglePlayPause()
-        } else if let first = currentPlaylist?.tracks.first {
-            play(track: first)
+        } else if let playlist = currentPlaylist,
+                  let firstIndex = playbackOrderIndices(in: playlist.tracks).first {
+            play(track: playlist.tracks[firstIndex])
         }
     }
 
@@ -994,27 +1056,29 @@ final class AppState: ObservableObject {
             replayCurrent()
             return
         }
+        let order = playbackOrderIndices(in: playlist.tracks)
+        guard !order.isEmpty else { return }
         guard let currentID = currentTrackID,
-              let index = playlist.tracks.firstIndex(where: { $0.id == currentID }) else {
-            if let first = playlist.tracks.first { play(track: first) }
+              let position = order.firstIndex(where: { playlist.tracks[$0].id == currentID }) else {
+            play(track: playlist.tracks[order[0]])
             return
         }
 
-        var nextIndex: Int?
-        if shuffle, playlist.tracks.count > 1 {
-            var candidate = index
-            while candidate == index {
-                candidate = Int.random(in: 0..<playlist.tracks.count)
+        var nextPosition: Int?
+        if shuffle, order.count > 1 {
+            var candidate = position
+            while candidate == position {
+                candidate = Int.random(in: 0..<order.count)
             }
-            nextIndex = candidate
-        } else if index + 1 < playlist.tracks.count {
-            nextIndex = index + 1
+            nextPosition = candidate
+        } else if position + 1 < order.count {
+            nextPosition = position + 1
         } else if manual || repeatMode == .all {
-            nextIndex = 0
+            nextPosition = 0
         }
 
-        if let nextIndex {
-            play(track: playlist.tracks[nextIndex])
+        if let nextPosition {
+            play(track: playlist.tracks[order[nextPosition]])
         } else {
             stopPlayback()
         }
@@ -1027,15 +1091,17 @@ final class AppState: ObservableObject {
             updateNowPlaying()
             return
         }
+        let order = playbackOrderIndices(in: playlist.tracks)
+        guard !order.isEmpty else { return }
         guard let currentID = currentTrackID,
-              let index = playlist.tracks.firstIndex(where: { $0.id == currentID }) else {
-            if let first = playlist.tracks.first { play(track: first) }
+              let position = order.firstIndex(where: { playlist.tracks[$0].id == currentID }) else {
+            play(track: playlist.tracks[order[0]])
             return
         }
-        if index > 0 {
-            play(track: playlist.tracks[index - 1])
+        if position > 0 {
+            play(track: playlist.tracks[order[position - 1]])
         } else if repeatMode == .all || manual {
-            play(track: playlist.tracks[playlist.tracks.count - 1])
+            play(track: playlist.tracks[order[order.count - 1]])
         } else {
             player.seek(to: 0)
             updateNowPlaying()
@@ -1302,6 +1368,8 @@ final class AppState: ObservableObject {
         var columnWidths: [String: Double]?
         var columnDefaultsVersion: Int?
         var collapsedGroups: [String]
+        var sortColumn: String?
+        var sortAscending: Bool?
         var currentTrackID: UUID?
         var currentTime: Double
     }
@@ -1487,6 +1555,12 @@ final class AppState: ObservableObject {
         }
         columnWidths = saved.columnWidths ?? [:]
         collapsedGroups = Set(saved.collapsedGroups)
+        if let savedSort = saved.sortColumn, ColumnSpec.spec(savedSort) != nil {
+            sortColumnID = savedSort
+        } else {
+            sortColumnID = nil
+        }
+        sortAscending = saved.sortAscending ?? true
         currentTrackID = saved.currentTrackID
         savedCurrentTime = saved.currentTime
     }
@@ -1539,6 +1613,8 @@ final class AppState: ObservableObject {
             columnWidths: columnWidths,
             columnDefaultsVersion: Self.columnDefaultsVersion,
             collapsedGroups: Array(collapsedGroups),
+            sortColumn: sortColumnID,
+            sortAscending: sortAscending,
             currentTrackID: currentTrackID,
             currentTime: player.currentTime
         )

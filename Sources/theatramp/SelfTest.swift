@@ -103,6 +103,83 @@ enum SelfTest {
                 && GroupMode.trackGroupTitle(for: "") == "#",
               "группировка по треку без номера в начале")
 
+        // Сортировка таблицы по имени файла с числовыми префиксами
+        check({
+            let names = [
+                "10 трек.mp3", "2 Будильник.mp3", "1.2 Снегурочка.mp3",
+                "11 Волшебный.mp3", "1.1 Три коня.mp3", "3 Частушки.mp3",
+                "13.10.mp3", "13.2.mp3",
+            ]
+            let sorted = names.sorted {
+                TrackSorting.naturalCompare($0, $1) == .orderedAscending
+            }
+            return sorted == [
+                "1.1 Три коня.mp3", "1.2 Снегурочка.mp3", "2 Будильник.mp3",
+                "3 Частушки.mp3", "10 трек.mp3", "11 Волшебный.mp3",
+                "13.2.mp3", "13.10.mp3",
+            ]
+        }(), "натуральное сравнение имён файлов с цифрами")
+
+        do {
+            let savedPlaylists = AppState.shared.playlists
+            let savedPlaylistID = AppState.shared.currentPlaylistID
+            let savedSearch = AppState.shared.search
+            let savedGroupMode = AppState.shared.groupMode
+            let savedSortColumn = AppState.shared.sortColumnID
+            let savedSortAscending = AppState.shared.sortAscending
+            defer {
+                AppState.shared.playlists = savedPlaylists
+                AppState.shared.currentPlaylistID = savedPlaylistID
+                AppState.shared.search = savedSearch
+                AppState.shared.groupMode = savedGroupMode
+                AppState.shared.sortColumnID = savedSortColumn
+                AppState.shared.sortAscending = savedSortAscending
+            }
+
+            func rowIndices(_ rows: [Row]) -> [Int] {
+                rows.compactMap { row in
+                    if case .track(let index) = row { return index }
+                    return nil
+                }
+            }
+
+            let sortNames = [
+                "10 трек.mp3", "2 Будильник.mp3", "1.2 Снегурочка.mp3",
+                "11 Волшебный.mp3", "1.1 Три коня.mp3", "3 Частушки.mp3",
+            ]
+            let sortTracks = sortNames.map { name in
+                Track(path: "/tmp/\(name)", title: name, fileName: name)
+            }
+            let sortPlaylist = Playlist(name: "sort", tracks: sortTracks)
+            AppState.shared.playlists = [sortPlaylist]
+            AppState.shared.currentPlaylistID = sortPlaylist.id
+            AppState.shared.search = ""
+            AppState.shared.groupMode = .none
+            AppState.shared.clearSort()
+            check(rowIndices(AppState.shared.rows()) == [0, 1, 2, 3, 4, 5],
+                  "без сортировки строки идут в порядке плейлиста")
+            AppState.shared.toggleSort(columnID: "fileName")
+            check(AppState.shared.sortColumnID == "fileName" && AppState.shared.sortAscending
+                    && rowIndices(AppState.shared.rows()) == [4, 2, 1, 5, 0, 3],
+                  "сортировка по имени файла по возрастанию (числовые префиксы)")
+            check(AppState.shared.playbackOrderIndices(in: sortTracks) == [4, 2, 1, 5, 0, 3],
+                  "порядок воспроизведения учитывает сортировку")
+            AppState.shared.toggleSort(columnID: "fileName")
+            check(!AppState.shared.sortAscending
+                    && rowIndices(AppState.shared.rows()) == [3, 0, 5, 1, 2, 4],
+                  "повторный клик по столбцу — сортировка по убыванию")
+            AppState.shared.setSort(columnID: "title", ascending: true)
+            check(AppState.shared.sortColumnID == "title" && AppState.shared.sortAscending,
+                  "выбор столбца в кнопке сортировки")
+            AppState.shared.setSortAscending(false)
+            check(!AppState.shared.sortAscending,
+                  "направление сортировки переключается из кнопки")
+            AppState.shared.clearSort()
+            check(AppState.shared.sortColumnID == nil && AppState.shared.sortAscending
+                    && rowIndices(AppState.shared.rows()) == [0, 1, 2, 3, 4, 5],
+                  "сброс сортировки возвращает исходный порядок")
+        }
+
         AppState.shared.togglePlaybackRate(0.5)
         check(abs(AppState.shared.player.playbackRate - 0.5) < 0.001, "скорость ×0.5")
         AppState.shared.togglePlaybackRate(0.5)

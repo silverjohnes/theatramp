@@ -113,6 +113,7 @@ struct ContentView: View {
                 toolbarActions
                 searchField.frame(width: 240)
                 Spacer(minLength: 8)
+                sortMenu
                 groupMenu
                 columnsMenu
             }
@@ -122,6 +123,7 @@ struct ContentView: View {
                     searchField.frame(minWidth: 80, maxWidth: 240)
                 }
                 HStack(spacing: 8) {
+                    sortMenu
                     groupMenu
                     columnsMenu
                     Spacer(minLength: 0)
@@ -135,6 +137,7 @@ struct ContentView: View {
                 searchField.frame(maxWidth: .infinity)
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
+                    sortMenu
                     groupMenu
                     columnsMenu
                 }
@@ -174,6 +177,53 @@ struct ContentView: View {
                 .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
         )
         .help("Поиск (⌘F)")
+    }
+
+    private var sortMenuTitle: String {
+        guard let id = state.sortColumnID, let spec = ColumnSpec.spec(id) else {
+            return "Сортировка"
+        }
+        return spec.title + (state.sortAscending ? " ↑" : " ↓")
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            ForEach(ColumnSpec.all) { spec in
+                Button {
+                    state.toggleSort(columnID: spec.id)
+                } label: {
+                    if state.sortColumnID == spec.id {
+                        Label(spec.title + (state.sortAscending ? "  ↑" : "  ↓"),
+                              systemImage: "checkmark")
+                    } else {
+                        Text(spec.title)
+                    }
+                }
+            }
+            Divider()
+            Button("По возрастанию") {
+                state.setSortAscending(true)
+            }
+            .disabled(state.sortColumnID == nil || state.sortAscending)
+            Button("По убыванию") {
+                state.setSortAscending(false)
+            }
+            .disabled(state.sortColumnID == nil || !state.sortAscending)
+            Divider()
+            Button("Сбросить сортировку") {
+                state.clearSort()
+            }
+            .disabled(state.sortColumnID == nil)
+        } label: {
+            Label(sortMenuTitle,
+                  systemImage: state.sortColumnID == nil
+                    ? "arrow.up.arrow.down"
+                    : (state.sortAscending ? "arrow.up" : "arrow.down"))
+                .font(.system(size: 11))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Сортировка списка (или клик по заголовку столбца)")
     }
 
     private var groupMenu: some View {
@@ -240,14 +290,14 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 Text(footerStatsText)
                 Spacer(minLength: 8)
-                Text("Перетащите файлы в список · правый клик по заголовку — столбцы")
+                Text("Перетащите файлы в список · клик по заголовку — сортировка · правый клик — столбцы")
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(footerStatsText)
                     .lineLimit(2)
-                Text("Перетащите файлы в список · правый клик по заголовку — столбцы")
+                Text("Перетащите файлы в список · клик по заголовку — сортировка · правый клик — столбцы")
                     .foregroundStyle(.tertiary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)

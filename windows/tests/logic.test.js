@@ -94,7 +94,7 @@ function samplePlaylist() {
 (async () => {
   const {
     Format, folderName, baseName, baseNameNoExt, displayValue, sanitizeComment,
-    commentRowHeight, trackTitleWithoutNumber, trackGroupTitle,
+    commentRowHeight, trackTitleWithoutNumber, trackGroupTitle, naturalCompare,
     COLUMN_SPECS, COLUMN_BY_ID, DEFAULT_COLUMN_ORDER, DEFAULT_VISIBLE_COLUMNS,
     LEGACY_DEFAULT_VISIBLE, COLUMN_DEFAULTS_VERSION, GROUP_MODES,
   } = await import('../src/js/format.js');
@@ -158,6 +158,19 @@ function samplePlaylist() {
     assert.strictEqual(COLUMN_DEFAULTS_VERSION, 2);
     assert.ok(GROUP_MODES.some((g) => g.id === 'filename'));
     assert.ok(GROUP_MODES.some((g) => g.id === 'track'));
+  });
+
+  await test('naturalCompare сортирует числовые префиксы имён файлов как числа', () => {
+    const names = [
+      '10 трек.mp3', '2 Будильник.mp3', '1.2 Снегурочка.mp3',
+      '11 Волшебный.mp3', '1.1 Три коня.mp3', '3 Частушки.mp3',
+      '13.10.mp3', '13.2.mp3',
+    ];
+    assert.deepStrictEqual(names.slice().sort(naturalCompare), [
+      '1.1 Три коня.mp3', '1.2 Снегурочка.mp3', '2 Будильник.mp3',
+      '3 Частушки.mp3', '10 трек.mp3', '11 Волшебный.mp3',
+      '13.2.mp3', '13.10.mp3',
+    ]);
   });
 
   await test('sanitizeComment удаляет эмодзи и модификаторы, сохраняя текст и переносы', () => {
@@ -839,6 +852,85 @@ function samplePlaylist() {
     assert.ok(!st.visibleColumns.has('comment'));
     st.toggleColumn('comment');
     assert.deepStrictEqual(st.orderedVisibleColumns, ['comment', 'artist', 'trackNumber', 'title', 'duration', 'fileName']);
+  });
+
+  await test('сортировка по имени файла: столбец/кнопка, числовые префиксы, asc/desc и сохранение', async () => {
+    const fileNames = [
+      '10 трек.mp3', '2 Будильник.mp3', '1.2 Снегурочка.mp3',
+      '11 Волшебный.mp3', '1.1 Три коня.mp3', '3 Частушки.mp3',
+    ];
+    const tracks = fileNames.map((fileName, i) => ({
+      id: `t${i}`,
+      title: fileName,
+      path: `C:\\Music\\${fileName}`,
+      fileName,
+    }));
+    const st = await stateFromSaved(savedState({
+      columnDefaultsVersion: 2,
+      visibleColumns: ['fileName'],
+      columnOrder: ['fileName'],
+      playlists: [{ id: 'p1', name: 'Плейлист', tracks }],
+    }));
+    assert.deepStrictEqual(st.rows().map((r) => r.index), [0, 1, 2, 3, 4, 5]);
+    st.toggleSort('fileName');
+    assert.strictEqual(st.sortColumn, 'fileName');
+    assert.strictEqual(st.sortAscending, true);
+    assert.deepStrictEqual(st.rows().map((r) => r.index), [4, 2, 1, 5, 0, 3]);
+    st.toggleSort('fileName');
+    assert.strictEqual(st.sortAscending, false);
+    assert.deepStrictEqual(st.rows().map((r) => r.index), [3, 0, 5, 1, 2, 4]);
+    st.toggleSort('title');
+    assert.strictEqual(st.sortColumn, 'title');
+    assert.strictEqual(st.sortAscending, true);
+    st.setSortAscending(false);
+    assert.strictEqual(st.sortAscending, false);
+    const persisted = st.persistedState();
+    assert.strictEqual(persisted.sortColumn, 'title');
+    assert.strictEqual(persisted.sortAscending, false);
+    const restored = await stateFromSaved(persisted);
+    assert.strictEqual(restored.sortColumn, 'title');
+    assert.strictEqual(restored.sortAscending, false);
+    restored.clearSort();
+    assert.strictEqual(restored.sortColumn, null);
+    assert.strictEqual(restored.sortAscending, true);
+    assert.deepStrictEqual(restored.rows().map((r) => r.index), [0, 1, 2, 3, 4, 5]);
+  });
+
+  await test('следующий/предыдущий идут в порядке выбранной сортировки', async () => {
+    const fileNames = ['10.mp3', '2.mp3', '1.mp3'];
+    const tracks = fileNames.map((fileName, i) => ({
+      id: `t${i}`,
+      title: fileName,
+      path: `C:\\Music\\${fileName}`,
+      fileName,
+    }));
+    const st = await stateFromSaved(savedState({
+      columnDefaultsVersion: 2,
+      visibleColumns: ['fileName'],
+      columnOrder: ['fileName'],
+      playlists: [{ id: 'p1', name: 'Плейлист', tracks }],
+    }));
+    st.toggleSort('fileName');
+    assert.deepStrictEqual(st.rows().map((r) => r.index), [2, 1, 0]);
+    const played = [];
+    st.play = (track) => {
+      played.push(track.id);
+      st.currentTrackID = track.id;
+    };
+    st.currentTrackID = 't2';
+    st.next(true);
+    assert.deepStrictEqual(played, ['t1']);
+    st.previous(true);
+    assert.deepStrictEqual(played, ['t1', 't2']);
+  });
+
+  await test('сортировка доступна по кнопке в панели и по клику на заголовок столбца', () => {
+    const appSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+    const htmlSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.html'), 'utf8');
+    assert.ok(htmlSource.includes('id="btn-sort-menu"'));
+    assert.ok(appSource.includes("$('btn-sort-menu').addEventListener('click'"));
+    assert.ok(appSource.includes("state.toggleSort(id)"));
+    assert.ok(appSource.includes("state.toggleSort(spec.id)"));
   });
 
   console.log(`\n${passed} passed, ${failed} failed`);

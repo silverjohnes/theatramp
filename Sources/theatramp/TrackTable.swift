@@ -338,6 +338,7 @@ struct TrackTable: NSViewRepresentable {
         func sync() {
             guard let tableView else { return }
             rebuildColumnsIfNeeded(tableView)
+            updateSortIndicators(tableView)
             let signature = makeSignature()
             if signature != lastSignature {
                 lastSignature = signature
@@ -366,6 +367,8 @@ struct TrackTable: NSViewRepresentable {
             hasher.combine(state.search)
             hasher.combine(state.groupMode)
             hasher.combine(state.collapsedGroups)
+            hasher.combine(state.sortColumnID ?? "")
+            hasher.combine(state.sortAscending)
             hasher.combine(state.currentTrackID)
             let playlist = state.currentPlaylist
             hasher.combine(playlist?.tracks.count ?? 0)
@@ -398,6 +401,20 @@ struct TrackTable: NSViewRepresentable {
                 tableView.addTableColumn(column)
             }
             tableView.reloadData()
+        }
+
+        private func updateSortIndicators(_ tableView: NSTableView) {
+            for column in tableView.tableColumns {
+                let id = column.identifier.rawValue
+                if id == state.sortColumnID {
+                    let name = state.sortAscending
+                        ? "NSAscendingSortIndicator"
+                        : "NSDescendingSortIndicator"
+                    tableView.setIndicatorImage(NSImage(named: NSImage.Name(name)), in: column)
+                } else {
+                    tableView.setIndicatorImage(nil, in: column)
+                }
+            }
         }
 
         private func syncSelection(_ tableView: NSTableView) {
@@ -509,6 +526,10 @@ struct TrackTable: NSViewRepresentable {
         }
 
         // MARK: Столбцы
+
+        func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
+            state.toggleSort(columnID: tableColumn.identifier.rawValue)
+        }
 
         func tableViewColumnDidMove(_ notification: Notification) {
             guard let tableView else { return }
